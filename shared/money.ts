@@ -1,5 +1,5 @@
 /** The only place Halo works out money. Every screen, report and email uses these numbers. */
-import type { Appointment, BonusEntry, BusinessProfile, Expense, Service } from '../types';
+import type { Appointment, BonusEntry, BusinessProfile, Expense, Service } from '../types.js';
 
 export const DEDUCTIBLE_CATEGORIES = ['Supplies', 'Rent', 'Marketing'];
 

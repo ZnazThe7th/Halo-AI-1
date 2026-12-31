@@ -1,9 +1,10 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import type { Express, Request, Response } from 'express';
+import { isEmail } from '../shared/booking.js';
 import { sha256, type Db } from './db.js';
 import { resetEmail, type SendMail } from './email.js';
-import { HttpError, isEmail, route } from './http.js';
+import { HttpError, route } from './http.js';
 
 const COOKIE = 'sessionId';
 const SESSION_MS = 30 * 24 * 60 * 60 * 1000;

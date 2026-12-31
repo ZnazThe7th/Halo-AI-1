@@ -1,67 +1,51 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
-</div>
+# Halo
 
-# Run and deploy your AI Studio app
+Booking, scheduling, clients and earnings for solo service businesses.
 
-This contains everything you need to run your app locally.
+- **Owners** sign in to manage their day, calendar, clients and money.
+- **Customers** book at `/book/<business>` and rate a visit at `/rate/<token>`. Neither needs an account.
 
-View your app in AI Studio: https://ai.studio/apps/drive/1edTVUWWYQ1MW0vu5QQnnrkn0Lty_YTxA
+## Run it on your computer
 
-## Run Locally
+You need Node.js 22 and a Supabase project that is **not** your live one.
 
-**Prerequisites:**  Node.js
+1. `npm install`
+2. In Supabase > SQL Editor, run `backend/schema.sql`, then `backend/migrations/001_core_journey.sql`.
+3. Create `.env.local` with the settings below.
+4. Run `npm run dev:api` in one terminal and `npm run dev` in another, then open http://localhost:3000.
 
+## Settings
 
-1. Install dependencies:
-   `npm install`
-2. Create a `.env.local` file in the root directory and add your API keys (for local development):
-   ```
-   GEMINI_API_KEY=your_gemini_api_key_here
-   VITE_GOOGLE_CLIENT_ID=your_google_client_id_here
-   VITE_EMAIL_API_URL=your_backend_email_api_url_here (optional - for production)
-   ```
-3. **Google OAuth Setup:**
-   - Go to [Google Cloud Console](https://console.cloud.google.com/apis/credentials)
-   - Create a new OAuth 2.0 Client ID
-   - Set Application type to "Web application"
-   - Add authorized JavaScript origins:
-     - `http://localhost:3000` (for local development)
-     - Your production domain (when deploying, e.g., `https://your-app.vercel.app`)
-   - **For Local Development:** Copy the Client ID and add it to `.env.local` as `VITE_GOOGLE_CLIENT_ID`
-   - **For Vercel/Production:** 
-     - Go to Vercel Dashboard → Your Project → Settings → Environment Variables
-     - Add `VITE_GOOGLE_CLIENT_ID` with your Client ID value
-     - Select **Production** (and Preview if needed)
-     - **Important:** Redeploy after adding environment variables (they are injected at build time)
-4. **Backend Setup (Required for Data Persistence):**
-   - The app now uses a backend API with Supabase (PostgreSQL) for data persistence
-   - See `backend/README.md` for detailed setup instructions
-   - Quick setup:
-     1. Create a free account at [Supabase](https://supabase.com)
-     2. Create a new project
-     3. Run the SQL from `backend/schema.sql` in Supabase SQL Editor
-     4. Copy your Supabase URL and Anon Key
-     5. In the `backend` folder, create `.env` file:
-        ```
-        SUPABASE_URL=your_supabase_project_url
-        SUPABASE_ANON_KEY=your_supabase_anon_key
-        FRONTEND_URL=http://localhost:3000
-        PORT=3001
-        ```
-     6. Install backend dependencies: `cd backend && npm install`
-     7. Run backend server: `npm run dev`
-   - Add to frontend `.env.local`:
-     ```
-     VITE_API_URL=http://localhost:3001
-     ```
-5. **Email Service Setup (Optional):**
-   - The app automatically sends rating emails when appointments are completed
-   - In development, emails are simulated (logged to console)
-   - For production, set up a backend API endpoint that accepts POST requests:
-     - Endpoint: `POST /api/send-email`
-     - Body: `{ to, subject, html, from }`
-     - Set `VITE_EMAIL_API_URL` in `.env.local` to your backend URL
-   - Recommended services: Resend, SendGrid, or AWS SES
-6. Run the app:
-   `npm run dev`
+Set these in `.env.local` on your computer, or in Vercel > Settings > Environment Variables, then redeploy.
+
+| Name | Needed for | Notes |
+|---|---|---|
+| `SUPABASE_URL` | Everything | |
+| `SUPABASE_SERVICE_ROLE_KEY` | Everything | Secret. Supabase > Project Settings > API |
+| `VITE_GOOGLE_CLIENT_ID` | Google sign-in | Public. Add your site's address to the client's allowed origins |
+| `RESEND_API_KEY` | Rating and password emails | Secret |
+| `EMAIL_FROM` | Rating and password emails | For example `Halo <hello@yourdomain.com>`. The domain must be verified in Resend |
+| `OPENAI_API_KEY` | Halo AI | Secret |
+| `PUBLIC_APP_URL` | Links in emails | Only if the address isn't your Vercel production domain |
+
+Anything starting with `VITE_` is readable by every visitor. Never put a secret in one.
+
+If something isn't set up, Halo says so instead of pretending. `/api/health` shows what is configured.
+
+## Update a live site
+
+The migration closes the database to the old version, so do these in order:
+
+1. Add `SUPABASE_SERVICE_ROLE_KEY` and `EMAIL_FROM` in Vercel.
+2. Run `backend/migrations/001_core_journey.sql` in Supabase. It deletes no customer data.
+3. Deploy the new version straight away. Everyone has to sign in again once.
+
+## Where things are
+
+| Folder | What it does |
+|---|---|
+| `shared/` | The rules for money, availability, booking and merging changes. Used by both the app and the server |
+| `server/` | The API. `api/index.ts` runs it on Vercel and `backend/server.ts` runs it locally |
+| `services/` | How the browser talks to the server and keeps data in step |
+| `components/` | The screens |
+| `tests/` | Run with `npm test`. Uses a real Postgres and real browsers, never your data |

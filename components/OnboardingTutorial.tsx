@@ -1,6 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { ArrowRight, Calendar, Users, Sparkles, Check, X, Mail } from 'lucide-react';
-import { generateWelcomeEmailContent } from '../services/geminiService';
+import React, { useState } from 'react';
+import { ArrowRight, Calendar, Users, Sparkles, Check, X } from 'lucide-react';
 
 interface OnboardingTutorialProps {
   ownerName: string;
@@ -10,8 +9,6 @@ interface OnboardingTutorialProps {
 
 const OnboardingTutorial: React.FC<OnboardingTutorialProps> = ({ ownerName, businessName, onComplete }) => {
   const [step, setStep] = useState(0);
-  const [showEmailNotification, setShowEmailNotification] = useState(false);
-  const [emailContent, setEmailContent] = useState('');
 
   const slides = [
     {
@@ -34,22 +31,6 @@ const OnboardingTutorial: React.FC<OnboardingTutorialProps> = ({ ownerName, busi
     }
   ];
 
-  // Simulate receiving the welcome email after the first slide
-  useEffect(() => {
-    if (step === 1 && !showEmailNotification) {
-        // Trigger email generation
-        generateWelcomeEmailContent(ownerName, businessName).then(content => {
-            setEmailContent(content);
-            setShowEmailNotification(true);
-            
-            // Auto hide after 6 seconds
-            setTimeout(() => {
-                setShowEmailNotification(false);
-            }, 6000);
-        });
-    }
-  }, [step, ownerName, businessName, showEmailNotification]);
-
   const handleNext = () => {
     if (step < slides.length - 1) {
       setStep(step + 1);
@@ -63,27 +44,6 @@ const OnboardingTutorial: React.FC<OnboardingTutorialProps> = ({ ownerName, busi
         {/* Animated Background */}
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-zinc-900 via-black to-black opacity-80"></div>
         <div className="absolute top-0 right-0 w-[800px] h-[800px] bg-orange-600/5 blur-[150px] rounded-full pointer-events-none animate-pulse"></div>
-
-        {/* Email Notification Toast */}
-        {showEmailNotification && (
-            <div className="absolute top-8 right-8 z-[70] bg-zinc-900 border border-zinc-800 p-4 shadow-2xl max-w-sm animate-in slide-in-from-top-5 duration-500">
-                <div className="flex items-start gap-4">
-                    <div className="w-10 h-10 bg-orange-600 flex items-center justify-center shrink-0">
-                        <Mail className="w-5 h-5 text-black" />
-                    </div>
-                    <div>
-                        <h4 className="text-white font-bold text-sm uppercase tracking-wider mb-1">New Email Received</h4>
-                        <p className="text-zinc-400 text-xs mb-2">From: Halo Support</p>
-                        <div className="bg-black p-3 border border-zinc-800 text-zinc-500 text-xs italic line-clamp-3">
-                            "{emailContent}"
-                        </div>
-                    </div>
-                    <button onClick={() => setShowEmailNotification(false)} className="text-zinc-500 hover:text-white">
-                        <X className="w-4 h-4" />
-                    </button>
-                </div>
-            </div>
-        )}
 
         <div className="relative z-10 max-w-4xl w-full p-8 grid grid-cols-1 md:grid-cols-2 gap-12 items-center">
             

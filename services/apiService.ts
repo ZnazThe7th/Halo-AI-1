@@ -1,263 +1,97 @@
-/**
- * API Service for communicating with the backend
- * Handles authentication and data persistence
- */
-
-// @ts-ignore - Vite environment variables
-// In production (Vercel), use same-origin /api routes. Locally, use the backend dev server.
-const API_URL = import.meta.env.VITE_API_URL || (typeof window !== 'undefined' && window.location.hostname !== 'localhost' ? '/api' : 'http://localhost:3001');
-
-interface ApiResponse<T> {
-  data?: T;
-  error?: string;
-}
-
-/**
- * Authenticate with Google OAuth token
- */
-export async function authenticateWithGoogle(accessToken: string): Promise<ApiResponse<{ email: string; sessionId: string }>> {
-  try {
-    const response = await fetch(`${API_URL}/auth/google`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      credentials: 'include', // Include cookies
-      body: JSON.stringify({ accessToken }),
-      signal: AbortSignal.timeout(15000) // 15 second timeout (Vercel cold starts can be slow)
-    });
-
-    if (!response.ok) {
-      const error = await response.json().catch(() => ({ error: 'Server error' }));
-      return { error: error.error || 'Authentication failed' };
-    }
-
-    const data = await response.json();
-    return { data };
-  } catch (error: any) {
-    // If it's a network error (backend not available), return a special error
-    if (error.name === 'AbortError' || error.message?.includes('fetch') || error.message?.includes('Failed to fetch')) {
-      console.warn('Backend API not available, will use localStorage-only mode');
-      return { error: 'API_UNAVAILABLE' }; // Special error code
-    }
-    console.error('Google auth API error:', error);
-    return { error: 'Failed to authenticate with server' };
-  }
-}
-
-/**
- * Sign up with email and password
- */
-export async function signupWithEmail(email: string, password: string): Promise<ApiResponse<{ email: string; sessionId: string }>> {
-  try {
-    const response = await fetch(`${API_URL}/auth/signup`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      credentials: 'include', // Include cookies
-      body: JSON.stringify({ email, password }),
-      signal: AbortSignal.timeout(15000) // 15 second timeout (Vercel cold starts can be slow)
-    });
-
-    if (!response.ok) {
-      const error = await response.json().catch(() => ({ error: 'Server error' }));
-      return { error: error.error || 'Signup failed' };
-    }
-
-    const data = await response.json();
-    return { data };
-  } catch (error: any) {
-    // If it's a network error (backend not available), return a special error
-    if (error.name === 'AbortError' || error.message?.includes('fetch') || error.message?.includes('Failed to fetch')) {
-      console.warn('Backend API not available, will use localStorage-only mode');
-      return { error: 'API_UNAVAILABLE' }; // Special error code
-    }
-    console.error('Signup API error:', error);
-    return { error: 'Failed to create account' };
-  }
-}
-
-/**
- * Authenticate with email and password (for email/password sign-in)
- */
-export async function authenticateWithEmail(email: string, password: string): Promise<ApiResponse<{ email: string; sessionId: string }>> {
-  try {
-    const response = await fetch(`${API_URL}/auth/email`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      credentials: 'include', // Include cookies
-      body: JSON.stringify({ email, password }),
-      signal: AbortSignal.timeout(15000) // 15 second timeout (Vercel cold starts)
-    });
-
-    if (!response.ok) {
-      const error = await response.json().catch(() => ({ error: 'Server error' }));
-      return { error: error.error || 'Authentication failed' };
-    }
-
-    const data = await response.json();
-    return { data };
-  } catch (error: any) {
-    // If it's a network error (backend not available), return a special error
-    if (error.name === 'AbortError' || error.message?.includes('fetch') || error.message?.includes('Failed to fetch')) {
-      console.warn('Backend API not available, will use localStorage-only mode');
-      return { error: 'API_UNAVAILABLE' }; // Special error code
-    }
-    console.error('Email auth API error:', error);
-    return { error: 'Failed to authenticate with server' };
-  }
-}
-
-/**
- * Get current authenticated user
- */
-export async function getCurrentUser(): Promise<ApiResponse<{ email: string }>> {
-  try {
-    const response = await fetch(`${API_URL}/me`, {
-      method: 'GET',
-      credentials: 'include', // Include cookies
-    });
-
-    if (!response.ok) {
-      if (response.status === 401) {
-        return { error: 'Not authenticated' };
-      }
-      const error = await response.json();
-      return { error: error.error || 'Failed to get user' };
-    }
-
-    const data = await response.json();
-    return { data };
-  } catch (error) {
-    console.error('Get user API error:', error);
-    return { error: 'Failed to get user from server' };
-  }
-}
-
-/**
- * Save user data to database
- */
-export async function saveUserData(data: {
-  businessProfile: any;
-  clients: any[];
-  appointments: any[];
-  expenses: any[];
-  ratings: any[];
-  bonusEntries?: any[];
-}): Promise<ApiResponse<{ success: boolean }>> {
-  try {
-    const response = await fetch(`${API_URL}/save`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      credentials: 'include', // Include cookies
-      body: JSON.stringify(data),
-      signal: AbortSignal.timeout(15000) // 15 second timeout (Vercel cold starts)
-    });
-
-    if (!response.ok) {
-      if (response.status === 401) {
-        return { error: 'Not authenticated' };
-      }
-      const error = await response.json().catch(() => ({ error: 'Server error' }));
-      return { error: error.error || 'Failed to save data' };
-    }
-
-    const result = await response.json();
-    return { data: result };
-  } catch (error: any) {
-    // If it's a network error (backend not available), return special error
-    if (error.name === 'AbortError' || error.message?.includes('fetch') || error.message?.includes('Failed to fetch')) {
-      console.warn('Backend API not available for saving data');
-      return { error: 'API_UNAVAILABLE' };
-    }
-    console.error('Save data API error:', error);
-    return { error: 'Failed to save data to server' };
-  }
-}
-
-/**
- * Load user data from database
- */
-export async function loadUserData(): Promise<ApiResponse<{
-  businessProfile: any;
-  clients: any[];
-  appointments: any[];
-  expenses: any[];
-  ratings: any[];
-  bonusEntries: any[];
-}>> {
-  try {
-    const response = await fetch(`${API_URL}/load`, {
-      method: 'GET',
-      credentials: 'include', // Include cookies
-      signal: AbortSignal.timeout(15000) // 15 second timeout (Vercel cold starts)
-    });
-
-    if (!response.ok) {
-      if (response.status === 401) {
-        return { error: 'Not authenticated' };
-      }
-      const error = await response.json().catch(() => ({ error: 'Server error' }));
-      return { error: error.error || 'Failed to load data' };
-    }
-
-    const data = await response.json();
-    
-    // Ensure all arrays exist (backend might return null)
-    return { 
-      data: {
-        businessProfile: data.businessProfile || null,
-        clients: data.clients || [],
-        appointments: data.appointments || [],
-        expenses: data.expenses || [],
-        ratings: data.ratings || [],
-        bonusEntries: data.bonusEntries || []
-      }
-    };
-  } catch (error: any) {
-    // If it's a network error (backend not available), return special error
-    if (error.name === 'AbortError' || error.message?.includes('fetch') || error.message?.includes('Failed to fetch')) {
-      console.warn('Backend API not available for loading data');
-      return { error: 'API_UNAVAILABLE' };
-    }
-    console.error('Load data API error:', error);
-    return { error: 'Failed to load data from server' };
-  }
-}
-
-/**
- * Logout and clear session
- */
-export async function logout(): Promise<ApiResponse<{ success: boolean }>> {
-  try {
-    const response = await fetch(`${API_URL}/logout`, {
-      method: 'POST',
-      credentials: 'include', // Include cookies
-    });
-
-    if (!response.ok) {
-      const error = await response.json();
-      return { error: error.error || 'Failed to logout' };
-    }
-
-    const result = await response.json();
-    return { data: result };
-  } catch (error) {
-    console.error('Logout API error:', error);
-    return { error: 'Failed to logout from server' };
-  }
-}
-
-// ================================================================
-// SAVEPOINT API
-// ================================================================
-
+/** Everything the browser asks Halo's server for. Always same-origin: Vite forwards /api in development. */
+import type { AccountData } from '../shared/merge';
+import type { BookingRequest, PublicBusiness } from '../shared/booking';
 import { getDeviceFingerprint } from './deviceFingerprint';
+import type { SyncApi } from './sync';
+
+/** `status` is 0 when the server could not be reached. */
+export interface ApiResponse<T> { data?: T; error?: string; status: number }
+
+const TIMEOUT_MS = 15_000; // The first request after a quiet period can be slow
+const UNREACHABLE = "Halo can't be reached right now. Check your connection and try again.";
+
+async function request<T>(method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<ApiResponse<T>> {
+  let response: Response;
+  try {
+    response = await fetch(`/api${path}`, {
+      method,
+      credentials: 'same-origin',
+      headers: { ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...headers },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+  } catch {
+    return { status: 0, error: UNREACHABLE };
+  }
+  const json = response.status === 204 ? undefined : await response.json().catch(() => undefined);
+  if (response.ok) return { status: response.status, data: json as T };
+  // A conflict carries the latest data as well as an error.
+  return { status: response.status, data: json as T, error: (json as { error?: string } | undefined)?.error || 'Something went wrong. Please try again.' };
+}
+
+// ---- Sign-in ----
+
+export const authenticateWithGoogle = (accessToken: string) => request<{ email: string }>('POST', '/auth/google', { accessToken });
+export const signupWithEmail = (email: string, password: string) => request<{ email: string }>('POST', '/auth/signup', { email, password });
+export const authenticateWithEmail = (email: string, password: string) => request<{ email: string }>('POST', '/auth/email', { email, password });
+export const requestPasswordReset = (email: string) => request<{ message: string }>('POST', '/auth/reset/request', { email });
+export const confirmPasswordReset = (email: string, code: string, password: string) => request<{ success: boolean }>('POST', '/auth/reset/confirm', { email, code, password });
+export const getCurrentUser = () => request<{ email: string }>('GET', '/me');
+export const logout = () => request<{ success: boolean }>('POST', '/logout');
+
+// ---- Account data ----
+
+type Loaded = AccountData & { revision: number };
+const toAccount = ({ businessProfile, clients, appointments, expenses, ratings, bonusEntries }: Loaded): AccountData =>
+  ({ businessProfile, clients, appointments, expenses, ratings, bonusEntries });
+
+export const accountApi: SyncApi = {
+  async load(after) {
+    const r = await request<Loaded>('GET', after === undefined ? '/load' : `/load?after=${after}`);
+    if (r.status === 204) return { kind: 'unchanged' };
+    if (r.status === 401) return { kind: 'signed-out' };
+    // Check the shape too: a hosting error page must never be mistaken for an empty account.
+    if (r.error || !Number.isInteger(r.data?.revision)) return { kind: 'failed' };
+    return { kind: 'ok', revision: r.data!.revision, data: toAccount(r.data!) };
+  },
+  async save(revision, account) {
+    const r = await request<{ revision: number; current?: Loaded }>('POST', '/save', { revision, ...account });
+    if (r.status === 401) return { kind: 'signed-out' };
+    if (r.status === 409 && r.data?.current) return { kind: 'conflict', revision: r.data.current.revision, data: toAccount(r.data.current) };
+    if (r.error || !Number.isInteger(r.data?.revision)) return { kind: 'failed' };
+    return { kind: 'ok', revision: r.data!.revision };
+  },
+};
+
+// ---- Customer links ----
+
+export const createBookingLink = () =>
+  request<{ slug: string; path: string }>('POST', '/booking-link', { timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+export const requestRating = (appointmentId: string) =>
+  request<{ path: string; emailed: boolean }>('POST', `/appointments/${encodeURIComponent(appointmentId)}/rating-request`);
+
+export const getPublicBusiness = (slug: string) => request<PublicBusiness>('GET', `/public/book/${encodeURIComponent(slug)}`);
+export const getSlots = (slug: string, serviceId: string, date: string) =>
+  request<{ slots: string[] }>('GET', `/public/book/${encodeURIComponent(slug)}/slots?${new URLSearchParams({ serviceId, date })}`);
+export const book = (slug: string, booking: BookingRequest) => request<{ booked: boolean }>('POST', `/public/book/${encodeURIComponent(slug)}`, booking);
+
+export interface VisitToRate { business: string; service: string; date: string; time: string; staff: { id: string; name: string }[] }
+export interface RatingInput { businessRating: number; staffId?: string; staffRating?: number; comment?: string }
+export const getVisitToRate = (token: string) => request<VisitToRate>('GET', `/public/rate/${encodeURIComponent(token)}`);
+export const submitRating = (token: string, rating: RatingInput) => request<{ success: boolean }>('POST', `/public/rate/${encodeURIComponent(token)}`, rating);
+
+// ---- AI ----
+
+export interface AiMessage {
+  role: 'system' | 'user' | 'assistant' | 'tool';
+  content: string | null;
+  tool_call_id?: string;
+  tool_calls?: { id: string; type: 'function'; function: { name: string; arguments: string } }[];
+}
+export const askAi = (messages: AiMessage[], options: { tools?: boolean; json?: boolean } = {}) =>
+  request<{ message: AiMessage }>('POST', '/ai/chat', { messages, ...options });
+
+// ---- Save points ----
 
 export interface SavePointMeta {
   id: string;
@@ -267,128 +101,10 @@ export interface SavePointMeta {
   device_name: string;
   created_at: string;
 }
+export interface SavePointFull extends SavePointMeta { user_email: string; device_id: string | null; snapshot_json: any }
 
-export interface SavePointFull extends SavePointMeta {
-  user_email: string;
-  device_id: string | null;
-  snapshot_json: any;
-}
-
-/**
- * Create a new save point
- */
-export async function createSavePoint(label: string, snapshot: any, snapshotVersion: number): Promise<ApiResponse<SavePointMeta>> {
-  try {
-    const response = await fetch(`${API_URL}/savepoints`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Device-Fingerprint': getDeviceFingerprint(),
-      },
-      credentials: 'include',
-      body: JSON.stringify({ label, snapshot, snapshotVersion }),
-      signal: AbortSignal.timeout(10000)
-    });
-
-    if (!response.ok) {
-      if (response.status === 401) return { error: 'Not authenticated' };
-      const error = await response.json().catch(() => ({ error: 'Server error' }));
-      return { error: error.error || 'Failed to create save point' };
-    }
-
-    const data = await response.json();
-    return { data };
-  } catch (error: any) {
-    if (error.name === 'AbortError' || error.message?.includes('fetch') || error.message?.includes('Failed to fetch')) {
-      return { error: 'API_UNAVAILABLE' };
-    }
-    console.error('Create savepoint API error:', error);
-    return { error: 'Failed to create save point' };
-  }
-}
-
-/**
- * List all save points (most recent first)
- */
-export async function listSavePoints(): Promise<ApiResponse<SavePointMeta[]>> {
-  try {
-    const response = await fetch(`${API_URL}/savepoints`, {
-      method: 'GET',
-      credentials: 'include',
-      signal: AbortSignal.timeout(15000)
-    });
-
-    if (!response.ok) {
-      if (response.status === 401) return { error: 'Not authenticated' };
-      const error = await response.json().catch(() => ({ error: 'Server error' }));
-      return { error: error.error || 'Failed to list save points' };
-    }
-
-    const data = await response.json();
-    return { data };
-  } catch (error: any) {
-    if (error.name === 'AbortError' || error.message?.includes('fetch') || error.message?.includes('Failed to fetch')) {
-      return { error: 'API_UNAVAILABLE' };
-    }
-    console.error('List savepoints API error:', error);
-    return { error: 'Failed to list save points' };
-  }
-}
-
-/**
- * Fetch one save point (with full snapshot)
- */
-export async function getSavePoint(id: string): Promise<ApiResponse<SavePointFull>> {
-  try {
-    const response = await fetch(`${API_URL}/savepoints/${id}`, {
-      method: 'GET',
-      credentials: 'include',
-      signal: AbortSignal.timeout(10000)
-    });
-
-    if (!response.ok) {
-      if (response.status === 401) return { error: 'Not authenticated' };
-      if (response.status === 404) return { error: 'Save point not found' };
-      const error = await response.json().catch(() => ({ error: 'Server error' }));
-      return { error: error.error || 'Failed to get save point' };
-    }
-
-    const data = await response.json();
-    return { data };
-  } catch (error: any) {
-    if (error.name === 'AbortError' || error.message?.includes('fetch') || error.message?.includes('Failed to fetch')) {
-      return { error: 'API_UNAVAILABLE' };
-    }
-    console.error('Get savepoint API error:', error);
-    return { error: 'Failed to get save point' };
-  }
-}
-
-/**
- * Delete a save point
- */
-export async function deleteSavePoint(id: string): Promise<ApiResponse<{ success: boolean }>> {
-  try {
-    const response = await fetch(`${API_URL}/savepoints/${id}`, {
-      method: 'DELETE',
-      credentials: 'include',
-      signal: AbortSignal.timeout(15000)
-    });
-
-    if (!response.ok) {
-      if (response.status === 401) return { error: 'Not authenticated' };
-      const error = await response.json().catch(() => ({ error: 'Server error' }));
-      return { error: error.error || 'Failed to delete save point' };
-    }
-
-    const data = await response.json();
-    return { data };
-  } catch (error: any) {
-    if (error.name === 'AbortError' || error.message?.includes('fetch') || error.message?.includes('Failed to fetch')) {
-      return { error: 'API_UNAVAILABLE' };
-    }
-    console.error('Delete savepoint API error:', error);
-    return { error: 'Failed to delete save point' };
-  }
-}
-
+export const createSavePoint = (label: string, snapshot: unknown, snapshotVersion: number) =>
+  request<SavePointMeta>('POST', '/savepoints', { label, snapshot, snapshotVersion }, { 'X-Device-Fingerprint': getDeviceFingerprint() });
+export const listSavePoints = () => request<SavePointMeta[]>('GET', '/savepoints');
+export const getSavePoint = (id: string) => request<SavePointFull>('GET', `/savepoints/${encodeURIComponent(id)}`);
+export const deleteSavePoint = (id: string) => request<{ success: boolean }>('DELETE', `/savepoints/${encodeURIComponent(id)}`);

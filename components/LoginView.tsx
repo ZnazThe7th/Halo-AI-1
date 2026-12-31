@@ -1,25 +1,24 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { ArrowRight, Sparkles, Mail, Lock, User, Briefcase, KeyRound, CheckCircle, ArrowLeft, X } from 'lucide-react';
+import { Mail, Lock, User, Briefcase, KeyRound, ArrowLeft, X } from 'lucide-react';
 import { useGoogleLogin } from '@react-oauth/google';
-import { generateResetCodeEmail } from '../services/geminiService';
 import { fetchGoogleUserInfo, extractBusinessName } from '../services/googleAuthService';
 import { useAuth } from '../services/authContext';
-import { authenticateWithGoogle, authenticateWithEmail, signupWithEmail } from '../services/apiService';
+import { authenticateWithGoogle, authenticateWithEmail, confirmPasswordReset, requestPasswordReset, signupWithEmail } from '../services/apiService';
 
-const GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID || process.env.GOOGLE_CLIENT_ID || '') as string;
+const GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID || '') as string;
 const HAS_GOOGLE_AUTH = GOOGLE_CLIENT_ID && 
   GOOGLE_CLIENT_ID !== 'your_google_client_id_here' && 
   GOOGLE_CLIENT_ID.trim() !== '';
 
 interface LoginViewProps {
-  onLogin: (email?: string) => void; // Accept optional email for email/password sign-in
+  onLogin: (email: string) => void;
   onSignup: (name: string, businessName: string, email: string) => void;
 }
 
-type LoginMode = 'signin' | 'signup' | 'forgot_email' | 'forgot_code' | 'forgot_new_pass';
+type LoginMode = 'signin' | 'signup' | 'forgot_email' | 'forgot_code';
 
 const LoginView: React.FC<LoginViewProps> = ({ onLogin, onSignup }) => {
-  const { loading: authLoading, isAuthenticated, login } = useAuth(); // Get auth state and login function
+  const { loading: authLoading, isAuthenticated } = useAuth();
   const [mode, setMode] = useState<LoginMode>('signin');
   const [isLoading, setIsLoading] = useState(false);
   
@@ -43,7 +42,6 @@ const LoginView: React.FC<LoginViewProps> = ({ onLogin, onSignup }) => {
   const [businessName, setBusinessName] = useState('');
   
   // Reset Flow State
-  const [resetCode, setResetCode] = useState('');
   const [enteredCode, setEnteredCode] = useState('');
   const [newPassword, setNewPassword] = useState('');
 
@@ -64,67 +62,20 @@ const LoginView: React.FC<LoginViewProps> = ({ onLogin, onSignup }) => {
     setIsLoading(false);
   };
 
-  const handleGoogleSuccess = async (tokenResponse: any) => {
-    try {
-      // IMPORTANT: Save access_token immediately to prevent auth loops
-      // useGoogleLogin() returns access_token (not credential)
-      if (!tokenResponse.access_token) {
-        throw new Error('No access token received from Google');
-      }
-
-      // Authenticate with backend API first (creates session + user_data record)
-      const authResult = await authenticateWithGoogle(tokenResponse.access_token);
-      
-      // Use the backend's normalized (lowercased) email when available
-      let userEmail: string | null = authResult.data?.email?.toLowerCase().trim() || null;
-      let userName: string = '';
-      
-      if (authResult.error === 'API_UNAVAILABLE') {
-        console.warn('Backend API not available, using localStorage-only mode');
-      } else if (authResult.error || !authResult.data) {
-        console.warn('API authentication failed:', authResult.error);
-        // Show a warning but don't block login
-        setNotification({
-          title: "Sync Warning",
-          message: `Backend auth issue: ${authResult.error || 'Unknown error'}. Data may not sync across devices.`
-        });
-      }
-
-      // Always persist locally (works even if API is unavailable)
-      login(tokenResponse.access_token);
-
-      // Fetch user info from Google for name + fallback email
-      try {
-        const userInfo = await fetchGoogleUserInfo(tokenResponse.access_token);
-        userName = userInfo.name || '';
-        // Only use Google email as fallback if backend didn't provide one
-        if (!userEmail) {
-          userEmail = (userInfo.email || '').toLowerCase().trim();
-        }
-      } catch (e) {
-        console.warn('Failed to fetch Google user info:', e);
-      }
-      
+  const handleGoogleSuccess = async ({ access_token }: { access_token: string }) => {
+    const { data, error } = await authenticateWithGoogle(access_token);
+    if (!data || error) {
       stopLoading();
-      
-      // Small delay to ensure auth state propagates before calling callbacks
-      setTimeout(() => {
-        if (mode === 'signup') {
-          const bName = extractBusinessName(userEmail || '', userName);
-          onSignup(userName, bName, userEmail || '');
-        } else {
-          // For sign in, pass the normalized email
-          onLogin(userEmail || undefined);
-        }
-      }, 200);
-    } catch (error) {
-      console.error('Google authentication error:', error);
-      stopLoading();
-      setNotification({
-        title: "Authentication Error",
-        message: error instanceof Error ? error.message : "Failed to authenticate with Google. Please try again."
-      });
+      setNotification({ title: "Authentication Error", message: error! });
+      return;
     }
+    let userName = '';
+    if (mode === 'signup') {
+      try { userName = (await fetchGoogleUserInfo(access_token)).name; } catch { /* The name is a convenience and can be set in Settings */ }
+    }
+    stopLoading();
+    if (mode === 'signup') onSignup(userName, extractBusinessName(data.email, userName || data.email.split('@')[0]), data.email);
+    else onLogin(data.email);
   };
 
   const handleGoogleError = (error: any) => {
@@ -161,7 +112,7 @@ const LoginView: React.FC<LoginViewProps> = ({ onLogin, onSignup }) => {
     if (!HAS_GOOGLE_AUTH) {
       setNotification({
         title: "Google Auth Not Configured",
-        message: "VITE_GOOGLE_CLIENT_ID is missing. Set it in Vercel Environment Variables (for production) or .env.local (for local dev) to enable Google Sign-In."
+        message: "Google sign-in isn't set up. Please use your email and password."
       });
       return;
     }
@@ -191,127 +142,40 @@ const LoginView: React.FC<LoginViewProps> = ({ onLogin, onSignup }) => {
     const normalizedEmail = email.toLowerCase().trim();
 
     setIsLoading(true);
-    try {
-      if (mode === 'signup') {
-        // Sign up with email and password
-        const signupResult = await signupWithEmail(normalizedEmail, password);
-        
-        if (signupResult.error === 'API_UNAVAILABLE') {
-          // Backend not available - fall back to localStorage-only mode
-          console.warn('Backend API not available, using localStorage-only mode');
-          const emailToken = `email_${btoa(normalizedEmail)}_${Date.now()}`;
-          login(emailToken);
-          setIsLoading(false);
-          onSignup(fullName, businessName, normalizedEmail);
-          return;
-        } else if (signupResult.error || !signupResult.data) {
-          // Show error and don't proceed
-          setIsLoading(false);
-          setNotification({
-            title: "Signup Error",
-            message: signupResult.error || "Failed to create account. Please try again."
-          });
-          return;
-        }
-
-        // Signup successful - use backend's normalized email
-        const backendEmail = signupResult.data.email || normalizedEmail;
-        const emailToken = `email_${btoa(backendEmail)}_${Date.now()}`;
-        login(emailToken);
-        setIsLoading(false);
-        onSignup(fullName, businessName, backendEmail);
-      } else {
-        // Sign in with email and password
-        const authResult = await authenticateWithEmail(normalizedEmail, password);
-        
-        if (authResult.error === 'API_UNAVAILABLE') {
-          // Backend not available - fall back to localStorage-only mode
-          console.warn('Backend API not available, using localStorage-only mode');
-          const emailToken = `email_${btoa(normalizedEmail)}_${Date.now()}`;
-          login(emailToken);
-          setIsLoading(false);
-          onLogin(normalizedEmail);
-          return;
-        } else if (authResult.error || !authResult.data) {
-          // Show error and don't proceed
-          setIsLoading(false);
-          setNotification({
-            title: "Authentication Error",
-            message: authResult.error || "Invalid email or password. Please try again."
-          });
-          return;
-        }
-
-        // Authentication successful - use backend's normalized email
-        const backendEmail = authResult.data.email || normalizedEmail;
-        const emailToken = `email_${btoa(backendEmail)}_${Date.now()}`;
-        login(emailToken);
-        setIsLoading(false);
-        onLogin(backendEmail);
-      }
-    } catch (error) {
-      console.error('Email authentication error:', error);
-      setIsLoading(false);
-      setNotification({
-        title: "Authentication Error",
-        message: error instanceof Error ? error.message : "Failed to authenticate. Please try again."
-      });
+    const { data, error } = await (mode === 'signup' ? signupWithEmail : authenticateWithEmail)(normalizedEmail, password);
+    setIsLoading(false);
+    if (!data || error) {
+      setNotification({ title: mode === 'signup' ? "Signup Error" : "Authentication Error", message: error! });
+      return;
     }
+    if (mode === 'signup') onSignup(fullName, businessName, data.email);
+    else onLogin(data.email);
   };
 
   // --- Reset Password Flow Handlers ---
 
   const handleSendResetCode = async (e: React.FormEvent) => {
-      e.preventDefault();
-      if(!email) return;
-      
-      setIsLoading(true);
-      // Generate a random 6 digit code
-      const code = Math.floor(100000 + Math.random() * 900000).toString();
-      setResetCode(code);
-
-      // Simulate AI Email generation
-      const emailBody = await generateResetCodeEmail(email, code);
-      
-      setIsLoading(false);
-      setMode('forgot_code');
-      
-      // Show simulated email toast
-      setNotification({
-          title: "New Email: Password Reset",
-          message: emailBody
-      });
+    e.preventDefault();
+    if (!email) return;
+    setIsLoading(true);
+    const { data, error } = await requestPasswordReset(email);
+    setIsLoading(false);
+    if (!data || error) return setNotification({ title: "Reset Password", message: error! });
+    setEnteredCode('');
+    setMode('forgot_code');
+    setNotification({ title: "Check your email", message: data.message });
   };
 
-  const handleVerifyCode = (e: React.FormEvent) => {
-      e.preventDefault();
-      setIsLoading(true);
-      
-      setTimeout(() => {
-          setIsLoading(false);
-          if (enteredCode === resetCode) {
-              setMode('forgot_new_pass');
-          } else {
-              alert("Incorrect code. Please check the simulated email notification.");
-          }
-      }, 1000);
-  };
-
-  const handleResetPassword = (e: React.FormEvent) => {
-      e.preventDefault();
-      if (!newPassword) return;
-
-      setIsLoading(true);
-      setTimeout(() => {
-          setIsLoading(false);
-          // In real app, API call here.
-          setMode('signin');
-          setPassword(newPassword); // Pre-fill for convenience
-          setNotification({
-              title: "Success",
-              message: "Password reset successfully. Please sign in."
-          });
-      }, 1500);
+  const handleResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsLoading(true);
+    const { error } = await confirmPasswordReset(email, enteredCode.trim(), newPassword);
+    setIsLoading(false);
+    if (error) return setNotification({ title: "Reset Password", message: error });
+    setMode('signin');
+    setPassword('');
+    setNewPassword('');
+    setNotification({ title: "Success", message: "Password changed. Please sign in." });
   };
 
   // --- Render Helpers ---
@@ -320,8 +184,7 @@ const LoginView: React.FC<LoginViewProps> = ({ onLogin, onSignup }) => {
       switch(mode) {
           case 'signup': return 'Create Account';
           case 'forgot_email': return 'Reset Password';
-          case 'forgot_code': return 'Verify Code';
-          case 'forgot_new_pass': return 'New Password';
+          case 'forgot_code': return 'New Password';
           default: return 'Welcome Back';
       }
   };
@@ -330,8 +193,7 @@ const LoginView: React.FC<LoginViewProps> = ({ onLogin, onSignup }) => {
       switch(mode) {
           case 'signup': return 'Get started with your free trial.';
           case 'forgot_email': return 'Enter your email to receive a code.';
-          case 'forgot_code': return 'Enter the 6-digit code sent to your email.';
-          case 'forgot_new_pass': return 'Create a secure new password.';
+          case 'forgot_code': return 'Enter the 6-digit code from your email and a new password.';
           default: return 'Sign in to manage your business.';
       }
   };
@@ -364,7 +226,7 @@ const LoginView: React.FC<LoginViewProps> = ({ onLogin, onSignup }) => {
       {/* Grid Pattern Overlay */}
       <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-20 pointer-events-none"></div>
 
-      {/* Simulated Email Toast */}
+      {/* Messages */}
       {notification && (
           <div className="absolute top-8 right-0 left-0 mx-auto w-full max-w-sm px-4 z-50">
             <div className="bg-zinc-900 border border-zinc-700 p-4 shadow-2xl rounded-sm animate-in slide-in-from-top-5 duration-500 relative">
@@ -568,9 +430,9 @@ const LoginView: React.FC<LoginViewProps> = ({ onLogin, onSignup }) => {
                </form>
            )}
 
-           {/* Step 2: Code */}
+           {/* Step 2: Code and new password */}
            {mode === 'forgot_code' && (
-                <form onSubmit={handleVerifyCode} className="space-y-6">
+                <form onSubmit={handleResetPassword} className="space-y-6">
                     <div>
                         <label className="block text-xs font-bold text-zinc-500 mb-2 uppercase tracking-widest">Verification Code</label>
                         <div className="relative">
@@ -579,6 +441,8 @@ const LoginView: React.FC<LoginViewProps> = ({ onLogin, onSignup }) => {
                                 type="text" 
                                 className="w-full bg-black border border-zinc-800 pl-12 pr-4 py-3 text-white focus:border-orange-600 outline-none transition-colors placeholder-zinc-700 font-mono tracking-widest text-lg"
                                 placeholder="123456"
+                                inputMode="numeric"
+                                autoComplete="one-time-code"
                                 maxLength={6}
                                 value={enteredCode}
                                 onChange={(e) => setEnteredCode(e.target.value)}
@@ -586,24 +450,6 @@ const LoginView: React.FC<LoginViewProps> = ({ onLogin, onSignup }) => {
                             />
                         </div>
                     </div>
-                    <button
-                        type="submit"
-                        disabled={isLoading}
-                        className="w-full bg-orange-600 text-black font-bold py-4 uppercase tracking-widest text-xs flex items-center justify-center gap-2 hover:bg-white transition-colors"
-                    >
-                        {isLoading ? 'Verifying...' : 'Verify Code'}
-                    </button>
-                    <div className="text-center">
-                        <button type="button" onClick={() => setMode('forgot_email')} className="text-xs text-zinc-500 hover:text-white uppercase tracking-widest font-bold">
-                            Resend Code
-                        </button>
-                    </div>
-                </form>
-           )}
-
-           {/* Step 3: New Password */}
-           {mode === 'forgot_new_pass' && (
-                <form onSubmit={handleResetPassword} className="space-y-6">
                     <div>
                         <label className="block text-xs font-bold text-zinc-500 mb-2 uppercase tracking-widest">New Password</label>
                         <div className="relative">
@@ -621,19 +467,20 @@ const LoginView: React.FC<LoginViewProps> = ({ onLogin, onSignup }) => {
                     <button
                         type="submit"
                         disabled={isLoading}
-                        className="w-full bg-white text-black font-bold py-4 uppercase tracking-widest text-xs flex items-center justify-center gap-2 hover:bg-zinc-200 transition-colors"
+                        className="w-full bg-orange-600 text-black font-bold py-4 uppercase tracking-widest text-xs flex items-center justify-center gap-2 hover:bg-white transition-colors"
                     >
-                        {isLoading ? 'Resetting...' : 'Set New Password'}
+                        {isLoading ? 'Saving...' : 'Set New Password'}
                     </button>
+                    <div className="text-center">
+                        <button type="button" onClick={() => setMode('forgot_email')} className="text-xs text-zinc-500 hover:text-white uppercase tracking-widest font-bold">
+                            Resend Code
+                        </button>
+                    </div>
                 </form>
            )}
 
 
            <div className="mt-8 flex items-center justify-between border-t border-zinc-800 pt-6">
-              <div className="flex items-center gap-2 text-[10px] text-zinc-600 uppercase font-bold tracking-widest">
-                <Sparkles className="w-3 h-3" />
-                Powered by Gemini AI
-              </div>
               <span className="text-[10px] text-zinc-600 font-mono">v1.3.1</span>
            </div>
         </div>

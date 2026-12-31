@@ -3,6 +3,7 @@ import React, { useState, useMemo } from 'react';
 import { Appointment, AppointmentStatus, BusinessProfile, Expense, BonusEntry } from '../types';
 import { DollarSign, TrendingUp, PieChart, Plus, Trash2, Calculator, Briefcase, Download, FileText, CheckSquare, Square, Printer, Target, Edit3, RotateCcw, Gift, Save, X } from 'lucide-react';
 import { toLocalDateStr } from '../constants';
+import { DEDUCTIBLE_CATEGORIES, appointmentPrice, earnings } from '../shared/money';
 
 interface MyBusinessViewProps {
   business: BusinessProfile;
@@ -50,7 +51,7 @@ const MyBusinessView: React.FC<MyBusinessViewProps> = ({
   const [tempGoal, setTempGoal] = useState(business.monthlyRevenueGoal || 5000);
 
   // Default deductible categories (Write-offs)
-  const [deductibleCategories, setDeductibleCategories] = useState<string[]>(['Supplies', 'Rent', 'Marketing']);
+  const [deductibleCategories, setDeductibleCategories] = useState<string[]>(DEDUCTIBLE_CATEGORIES);
 
   // Revenue Log Edit State
   const [editingRevenueId, setEditingRevenueId] = useState<string | null>(null);
@@ -68,69 +69,14 @@ const MyBusinessView: React.FC<MyBusinessViewProps> = ({
   const [editingBonusId, setEditingBonusId] = useState<string | null>(null);
   const [editBonusAmount, setEditBonusAmount] = useState<number>(0);
 
-  // Helper function to calculate appointment price (used in multiple places)
-  const getAppointmentPrice = (appt: Appointment): number => {
-    // If there's an override price, use that instead
-    if (appt.overridePrice !== undefined && appt.overridePrice !== null) {
-      return appt.overridePrice;
-    }
-    
-    const service = business.services.find(s => s.id === appt.serviceId);
-    if (!service) return 0;
-    
-    // If price per person, multiply by number of people
-    if (service.pricePerPerson) {
-      const numPeople = appt.numberOfPeople || (appt.clientIds?.length || appt.clientNames?.length || 1);
-      return service.price * numPeople;
-    }
-    
-    return service.price;
-  };
-
-  // Financial Calculations
-  const { grossRevenue, netEarnings, estimatedTax, totalExpenses, totalWriteOffs, goalProgress, bonusTotal } = useMemo(() => {
-    // 1. Calculate Gross Revenue from COMPLETED appointments
-    const completedAppointments = appointments.filter(a => a.status === AppointmentStatus.COMPLETED);
-    
-    const appointmentRevenue = completedAppointments.reduce((total, appt) => {
-      return total + getAppointmentPrice(appt);
-    }, 0);
-
-    // 1b. Add Bonus entries
-    const bonusSum = (bonusEntries || []).reduce((total, entry) => total + entry.amount, 0);
-    
-    const gross = appointmentRevenue + bonusSum;
-
-    // 2. Calculate Expenses
-    const expenseTotal = expenses.reduce((total, exp) => total + exp.amount, 0);
-
-    // 3. Calculate Write-offs (Deductible Expenses)
-    const writeOffs = expenses
-        .filter(exp => deductibleCategories.includes(exp.category))
-        .reduce((total, exp) => total + exp.amount, 0);
-
-    // 4. Calculate Tax
-    // Taxable Income = Gross Revenue - Write Offs
-    const taxableIncome = Math.max(0, gross - writeOffs);
-    const tax = taxableIncome * (business.taxRate / 100);
-
-    // 5. Net Earnings (Pocketable cash)
-    // Gross - Expenses (Actual cash out) - Tax
-    const net = gross - expenseTotal - tax;
-    
-    // 6. Goal Progress
-    const progress = Math.min(100, (gross / (business.monthlyRevenueGoal || 1)) * 100);
-
-    return {
-      grossRevenue: gross,
-      totalExpenses: expenseTotal,
-      totalWriteOffs: writeOffs,
-      estimatedTax: tax,
-      netEarnings: net,
-      goalProgress: progress,
-      bonusTotal: bonusSum
-    };
-  }, [appointments, expenses, bonusEntries, business.services, business.taxRate, business.monthlyRevenueGoal, deductibleCategories]);
+  const getAppointmentPrice = (appt: Appointment) => appointmentPrice(appt, business.services);
+  const {
+    gross: grossRevenue, month: monthRevenue, net: netEarnings, tax: estimatedTax, expenses: totalExpenses, writeOffs: totalWriteOffs, bonuses: bonusTotal,
+  } = useMemo(
+    () => earnings({ business, appointments, bonusEntries: bonusEntries || [], expenses, today: toLocalDateStr(), deductible: deductibleCategories }),
+    [business, appointments, bonusEntries, expenses, deductibleCategories]
+  );
+  const goalProgress = Math.min(100, (monthRevenue / (business.monthlyRevenueGoal || 1)) * 100);
 
   const handleSaveExpense = () => {
     if (!newExpense.name || !newExpense.amount) return;
@@ -324,7 +270,7 @@ const MyBusinessView: React.FC<MyBusinessViewProps> = ({
              </div>
              
              <div className="flex justify-between items-end font-mono">
-                 <span className="text-white font-bold text-2xl">${grossRevenue.toFixed(0)} <span className="text-sm text-zinc-500 font-normal">Current</span></span>
+                 <span className="text-white font-bold text-2xl">${monthRevenue.toFixed(0)} <span className="text-sm text-zinc-500 font-normal">This month</span></span>
                  <span className="text-zinc-500 text-sm">{goalProgress.toFixed(1)}% Achieved</span>
                  <span className="text-zinc-400 font-bold text-xl">${business.monthlyRevenueGoal.toLocaleString()} <span className="text-sm text-zinc-600 font-normal">Target</span></span>
              </div>

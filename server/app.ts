@@ -36,7 +36,12 @@ export function createApp(options: Options = {}): express.Express {
   aiRoutes(app, deps);
 
   app.get('/api/load', route(async (req, res) => {
-    const account = await deps.db().account({ email: await currentEmail(req, deps) });
+    const email = await currentEmail(req, deps);
+    if (req.query.after) {
+      const latest = await deps.db().one<{ revision: number }>('user_data', 'revision', { email });
+      if (latest?.revision === Number(req.query.after)) { res.status(204).end(); return; }
+    }
+    const account = await deps.db().account({ email });
     if (!account) throw new HttpError(404, 'Account not found');
     res.json(account);
   }));

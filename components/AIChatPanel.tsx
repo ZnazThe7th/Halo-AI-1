@@ -1,9 +1,10 @@
 
 import React, { useState, useRef, useEffect } from 'react';
-import OpenAI from 'openai';
 import { X, Send, Sparkles, Loader2, AlertTriangle } from 'lucide-react';
-import { Appointment, Client, BusinessProfile, AppointmentStatus } from '../types';
+import { Appointment, BonusEntry, Client, Expense, BusinessProfile, AppointmentStatus } from '../types';
 import { toLocalDateStr } from '../constants';
+import { askAi, type AiMessage } from '../services/apiService';
+import { earnings } from '../shared/money';
 
 interface AIChatPanelProps {
   isOpen: boolean;
@@ -11,6 +12,8 @@ interface AIChatPanelProps {
   business: BusinessProfile;
   clients: Client[];
   appointments: Appointment[];
+  bonusEntries: BonusEntry[];
+  expenses: Expense[];
   onAddClient: (client: Client) => void;
   onAddAppointment: (appt: Appointment) => void;
 }
@@ -23,53 +26,7 @@ interface ChatMessage {
     toolCallId?: string;
 }
 
-// --- OpenAI Model ---
-const AI_MODEL = 'gpt-4o';
-
-// --- Tool Definitions (OpenAI format) ---
-const tools: OpenAI.Chat.Completions.ChatCompletionTool[] = [
-  {
-    type: 'function',
-    function: {
-      name: 'getFinancialStats',
-      description: 'Get current financial statistics including revenue, expenses, client count, and monthly goal progress.',
-      parameters: { type: 'object', properties: {}, required: [] }
-    }
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'addClient',
-      description: 'Add a new client to the database.',
-      parameters: {
-        type: 'object',
-        properties: {
-          name: { type: 'string', description: 'Full name of the client' },
-          email: { type: 'string', description: 'Email address' },
-          phone: { type: 'string', description: 'Phone number' },
-        },
-        required: ['name']
-      }
-    }
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'bookAppointment',
-      description: 'Book a new appointment for a client.',
-      parameters: {
-        type: 'object',
-        properties: {
-          clientName: { type: 'string', description: 'Name of the client' },
-          date: { type: 'string', description: 'Date in YYYY-MM-DD format' },
-          time: { type: 'string', description: 'Time in HH:mm 24h format' },
-          serviceName: { type: 'string', description: 'Name of the service (e.g. Haircut)' }
-        },
-        required: ['clientName', 'date', 'time']
-      }
-    }
-  }
-];
+const MAX_HISTORY = 40;
 
 const AIChatPanel: React.FC<AIChatPanelProps> = ({ 
   isOpen, 
@@ -77,50 +34,29 @@ const AIChatPanel: React.FC<AIChatPanelProps> = ({
   business, 
   clients, 
   appointments, 
+  bonusEntries,
+  expenses,
   onAddClient, 
   onAddAppointment 
 }) => {
-  // Check if API key is available (injected at build time via vite.config.ts)
-  const apiKey = process.env.OPENAI_API_KEY || '';
-  const hasApiKey = !!apiKey && apiKey !== 'undefined' && apiKey !== 'null' && apiKey.trim() !== '';
-
   const [displayMessages, setDisplayMessages] = useState<ChatMessage[]>([
     { 
       id: '0', 
       role: 'assistant', 
-      text: hasApiKey 
-        ? `Hello ${business.ownerName || 'there'}. I am Halo AI (v5.2). I can analyze your business, add clients, or manage your calendar. How can I help?`
-        : `⚠️ Halo AI is not configured. The OpenAI API key is missing.\n\nTo enable AI features, add OPENAI_API_KEY to your Vercel Environment Variables and redeploy.`
+      text: `Hello ${business.ownerName || 'there'}. I am Halo AI. I can analyze your business, add clients, or manage your calendar. How can I help?`
     }
   ]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [aiStatus, setAiStatus] = useState<'connected' | 'disconnected' | 'error'>(hasApiKey ? 'connected' : 'error');
+  const [aiStatus, setAiStatus] = useState<'connected' | 'error'>('connected');
   const scrollRef = useRef<HTMLDivElement>(null);
   
-  // OpenAI client ref
-  const openaiRef = useRef<OpenAI | null>(null);
-  // Conversation history for OpenAI (includes system message + all turns)
-  const conversationRef = useRef<OpenAI.Chat.Completions.ChatCompletionMessageParam[]>([]);
+  // Conversation history, without the business context, which is rebuilt for every question
+  const conversationRef = useRef<AiMessage[]>([]);
 
-  // Initialize OpenAI client
-  useEffect(() => {
-    if (!hasApiKey) {
-      console.warn('⚠️ OPENAI_API_KEY not configured - Halo AI is disabled');
-      setAiStatus('error');
-      return;
-    }
-    
-    try {
-      openaiRef.current = new OpenAI({ 
-        apiKey,
-        dangerouslyAllowBrowser: true // Required for client-side usage
-      });
-      
-      // Set up system message with business context
-      conversationRef.current = [{
-        role: 'system',
-        content: `You are Halo, an advanced AI business assistant (v5.2) for a service business.
+  const businessContext = (): AiMessage => ({
+    role: 'system',
+    content: `You are Halo, an AI business assistant for a service business.
 Business name: ${business.name || 'Not set'}.
 Owner: ${business.ownerName || 'Not set'}.
 Services: ${business.services?.map(s => `${s.name} ($${s.price}${s.pricePerPerson ? '/person' : ''})`).join(', ') || 'None configured'}.
@@ -131,19 +67,17 @@ Current date: ${toLocalDateStr()}.
 You are helpful, professional, and concise. You have access to tools to manage the business.
 Always confirm when an action (like adding a client or booking) is done.
 Keep responses short and actionable.`
-      }];
-      
-      setAiStatus('connected');
-      console.log('✅ Halo AI connected with model:', AI_MODEL);
-    } catch (error) {
-      console.error('Failed to initialize Halo AI:', error);
-      setAiStatus('error');
-      setDisplayMessages(prev => [
-        ...prev, 
-        { id: 'init-error', role: 'assistant', text: `⚠️ Failed to initialize AI: ${error instanceof Error ? error.message : 'Unknown error'}`, isError: true }
-      ]);
-    }
-  }, [business.name, hasApiKey]);
+  });
+
+  /** Asks Halo's server, which holds the AI key. */
+  const ask = async (): Promise<AiMessage> => {
+    // Keep the request small. Start at something the owner said, so a tool result is never separated from its question.
+    const recent = conversationRef.current.slice(-MAX_HISTORY);
+    const start = Math.max(0, recent.findIndex(m => m.role === 'user'));
+    const { data, error } = await askAi([businessContext(), ...recent.slice(start)], { tools: true });
+    if (error || !data) throw new Error(error);
+    return data.message;
+  };
 
   // Scroll to bottom
   useEffect(() => {
@@ -154,23 +88,18 @@ Keep responses short and actionable.`
 
   // --- Tool Execution Logic ---
   const executeTool = (name: string, args: any): any => {
-    console.log("Executing tool:", name, args);
-    
     switch (name) {
       case 'getFinancialStats': {
-        const completedAppts = appointments.filter(a => a.status === AppointmentStatus.COMPLETED);
-        const grossRevenue = completedAppts.reduce((sum, appt) => {
-          const s = business.services.find(serv => serv.id === appt.serviceId);
-          return sum + (s ? s.price : 0);
-        }, 0);
-        const goalProgress = Math.min(100, (grossRevenue / (business.monthlyRevenueGoal || 1)) * 100).toFixed(1);
+        const totals = earnings({ business, appointments, bonusEntries, expenses, today: toLocalDateStr() });
         return {
-          grossRevenue,
+          grossRevenue: totals.gross,
+          revenueThisMonth: totals.month,
+          netEarnings: totals.net,
           appointmentsCount: appointments.length,
-          completedCount: completedAppts.length,
+          completedCount: totals.completedCount,
           clientCount: clients.length,
           monthlyGoal: business.monthlyRevenueGoal,
-          goalProgress: `${goalProgress}%`
+          goalProgress: `${Math.min(100, (totals.month / (business.monthlyRevenueGoal || 1)) * 100).toFixed(1)}%`
         };
       }
 
@@ -179,8 +108,8 @@ Keep responses short and actionable.`
         const newClient: Client = {
           id: Math.random().toString(36).substr(2, 9),
           name: clientName,
-          email: email || 'no-email@example.com',
-          phone: phone || '000-000-0000',
+          email: email || '',
+          phone: phone || '',
           notes: [],
           preferences: 'Added via Halo AI',
           lastVisit: null
@@ -216,16 +145,6 @@ Keep responses short and actionable.`
   const handleSend = async () => {
     if (!input.trim()) return;
     
-    // Check if AI is available
-    if (!openaiRef.current) {
-      setDisplayMessages(prev => [...prev, 
-        { id: Date.now().toString(), role: 'user', text: input },
-        { id: (Date.now() + 1).toString(), role: 'assistant', text: '⚠️ AI is not available. Set OPENAI_API_KEY in Vercel Environment Variables and redeploy.', isError: true }
-      ]);
-      setInput('');
-      return;
-    }
-
     const userText = input;
     setDisplayMessages(prev => [...prev, { id: Date.now().toString(), role: 'user', text: userText }]);
     setInput('');
@@ -235,16 +154,7 @@ Keep responses short and actionable.`
     conversationRef.current.push({ role: 'user', content: userText });
 
     try {
-      // Call OpenAI
-      let response = await openaiRef.current.chat.completions.create({
-        model: AI_MODEL,
-        messages: conversationRef.current,
-        tools: tools,
-        tool_choice: 'auto',
-      });
-
-      let assistantMessage = response.choices[0]?.message;
-      if (!assistantMessage) throw new Error('No response from AI');
+      let assistantMessage = await ask();
 
       // Handle tool calls (may be multiple rounds)
       let maxRounds = 5; // Safety limit
@@ -275,19 +185,11 @@ Keep responses short and actionable.`
         }
         
         // Send tool results back to get final response
-        response = await openaiRef.current.chat.completions.create({
-          model: AI_MODEL,
-          messages: conversationRef.current,
-          tools: tools,
-          tool_choice: 'auto',
-        });
-        
-        assistantMessage = response.choices[0]?.message;
-        if (!assistantMessage) break;
+        assistantMessage = await ask();
       }
 
       // Display final text response
-      const modelText = assistantMessage?.content || "Done — I processed that request.";
+      const modelText = assistantMessage.content || "Done — I processed that request.";
       
       // Add to conversation history
       conversationRef.current.push({ role: 'assistant', content: modelText });
@@ -296,23 +198,8 @@ Keep responses short and actionable.`
       setDisplayMessages(prev => [...prev, { id: Date.now().toString(), role: 'assistant', text: modelText }]);
 
     } catch (error: any) {
-      console.error("Chat Error:", error);
-      const errorMsg = error?.message || error?.toString() || 'Unknown error';
-      
-      let userFriendlyMsg: string;
-      if (errorMsg.includes('API key') || errorMsg.includes('Incorrect API key') || errorMsg.includes('401')) {
-        userFriendlyMsg = "⚠️ Invalid API key. Check that OPENAI_API_KEY is correct in your Vercel Environment Variables.";
-      } else if (errorMsg.includes('quota') || errorMsg.includes('429') || errorMsg.includes('Rate limit')) {
-        userFriendlyMsg = "⚠️ Rate limit or quota exceeded. Please wait a moment and try again, or check your OpenAI billing.";
-      } else if (errorMsg.includes('model') || errorMsg.includes('404')) {
-        userFriendlyMsg = `⚠️ Model "${AI_MODEL}" not available on your account. Check your OpenAI plan.`;
-      } else if (errorMsg.includes('network') || errorMsg.includes('fetch') || errorMsg.includes('Failed to fetch')) {
-        userFriendlyMsg = "⚠️ Network error. Check your internet connection and try again.";
-      } else {
-        userFriendlyMsg = `⚠️ AI error: ${errorMsg}`;
-      }
-      
-      setDisplayMessages(prev => [...prev, { id: Date.now().toString(), role: 'assistant', text: userFriendlyMsg, isError: true }]);
+      setAiStatus('error');
+      setDisplayMessages(prev => [...prev, { id: Date.now().toString(), role: 'assistant', text: error.message, isError: true }]);
     } finally {
       setIsLoading(false);
     }
@@ -338,11 +225,10 @@ Keep responses short and actionable.`
                     <div className="flex items-center gap-1.5">
                         <span className={`w-1.5 h-1.5 rounded-full ${
                           aiStatus === 'connected' ? 'bg-green-500' : 
-                          aiStatus === 'error' ? 'bg-red-500' : 'bg-yellow-500'
+                          'bg-red-500'
                         }`}></span>
                         <span className="text-[10px] text-zinc-500 font-mono">
-                          {aiStatus === 'connected' ? 'GPT-5.2 Online' : 
-                           aiStatus === 'error' ? 'Not configured' : 'Connecting...'}
+                          {aiStatus === 'connected' ? 'Online' : 'Not available'}
                         </span>
                     </div>
                 </div>
@@ -383,7 +269,7 @@ Keep responses short and actionable.`
                 <input 
                     type="text" 
                     className="flex-1 bg-transparent text-white text-sm outline-none px-2 placeholder-zinc-600"
-                    placeholder={hasApiKey ? "Ask about revenue, add client, or book..." : "AI not configured — API key required"}
+                    placeholder="Ask about revenue, add client, or book..."
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
                     onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && handleSend()}
@@ -397,20 +283,11 @@ Keep responses short and actionable.`
                     <Send className="w-4 h-4" />
                 </button>
             </div>
-            {hasApiKey && (
-              <div className="flex justify-center mt-3 gap-3">
-                  <button onClick={() => setInput("How is my revenue this month?")} className="text-[10px] text-zinc-500 hover:text-orange-500 uppercase tracking-wide border border-zinc-800 px-2 py-1 rounded-sm">Analytics</button>
-                  <button onClick={() => setInput("Add client John Doe 555-0199")} className="text-[10px] text-zinc-500 hover:text-orange-500 uppercase tracking-wide border border-zinc-800 px-2 py-1 rounded-sm">Add Client</button>
-                  <button onClick={() => setInput("Book a haircut for tomorrow at 2pm")} className="text-[10px] text-zinc-500 hover:text-orange-500 uppercase tracking-wide border border-zinc-800 px-2 py-1 rounded-sm">Book</button>
-              </div>
-            )}
-            {!hasApiKey && (
-              <div className="mt-3 text-center">
-                <p className="text-[10px] text-red-400 uppercase tracking-wide">
-                  Set OPENAI_API_KEY in Vercel → Settings → Environment Variables → Redeploy
-                </p>
-              </div>
-            )}
+            <div className="flex justify-center mt-3 gap-3">
+                <button onClick={() => setInput("How is my revenue this month?")} className="text-[10px] text-zinc-500 hover:text-orange-500 uppercase tracking-wide border border-zinc-800 px-2 py-1 rounded-sm">Analytics</button>
+                <button onClick={() => setInput("Add client John Doe 555-0199")} className="text-[10px] text-zinc-500 hover:text-orange-500 uppercase tracking-wide border border-zinc-800 px-2 py-1 rounded-sm">Add Client</button>
+                <button onClick={() => setInput("Book a haircut for tomorrow at 2pm")} className="text-[10px] text-zinc-500 hover:text-orange-500 uppercase tracking-wide border border-zinc-800 px-2 py-1 rounded-sm">Book</button>
+            </div>
         </div>
     </div>
   );

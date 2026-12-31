@@ -1,5 +1,5 @@
 /** The only place Halo decides what is on the calendar and which times are free. */
-import type { Appointment, BusinessProfile, Service } from '../types';
+import type { Appointment, BusinessProfile, Service } from '../types.js';
 
 const SLOT_STEP_MIN = 30;
 const MAX_DAYS_AHEAD = 90;

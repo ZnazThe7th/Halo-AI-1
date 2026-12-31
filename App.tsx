@@ -1,9 +1,8 @@
 
-import React, { useState, useEffect, useTransition, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useTransition, useCallback, useRef } from 'react';
 import { ViewState, Client, BusinessProfile, Appointment, Expense, ClientRating, AppointmentStatus, BonusEntry } from './types';
-import { DEFAULT_BUSINESS } from './constants';
 import Dashboard from './components/Dashboard';
-import BookingForm from './components/BookingForm';
+import BookingForm, { type BookingSource } from './components/BookingForm';
 import ClientProfile from './components/ClientProfile';
 import CalendarView from './components/CalendarView';
 import SettingsView from './components/SettingsView';
@@ -14,17 +13,23 @@ import LoginView from './components/LoginView';
 import OnboardingTutorial from './components/OnboardingTutorial';
 import AIChatPanel from './components/AIChatPanel'; // Import Chat Panel
 import HaloLogo from './components/HaloLogo';
+import Notice, { type NoticeContent } from './components/Notice';
 import { PWAInstallPrompt, OfflineIndicator } from './components/PWAInstallPrompt';
-import RatingPage from './components/RatingPage';
-import { useAuth, getUserEmailFromToken } from './services/authContext';
+import { useAuth } from './services/authContext';
+import { useAccount } from './services/useAccount';
+import { demoAccount } from './services/demoData';
+import { onlineBooking } from './services/onlineBooking';
 import { AppSnapshot } from './services/snapshotMigration';
-import { loadUserData, saveUserData, logout as apiLogout } from './services/apiService';
-import { LayoutDashboard, Users, Calendar as CalendarIcon, Settings, Link, Briefcase, Moon, Sun, MessageSquare, Sparkles, Globe, Copy, Check, LogIn, LogOut, User, Menu, X as XIcon, HardDrive, Play, BookOpen } from 'lucide-react';
+import { createBookingLink, requestRating } from './services/apiService';
+import { addBooking, publicBusiness } from './shared/booking';
+import { appointmentPrice, earnings } from './shared/money';
+import { appointmentsOn, availableSlots } from './shared/scheduling';
+import { LayoutDashboard, Users, Calendar as CalendarIcon, Settings, Briefcase, Sparkles, Globe, LogIn, LogOut, X as XIcon, HardDrive, Play, BookOpen } from 'lucide-react';
 import { toLocalDateStr } from './constants';
 
 const App: React.FC = () => {
   // Use auth context instead of local state to prevent auth loops
-  const { loading: authLoading, isAuthenticated, logout: authLogout, accessToken } = useAuth();
+  const { loading: authLoading, isAuthenticated, email, signedIn, sessionEnded, logout } = useAuth();
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [currentView, setCurrentView] = useState<ViewState>(ViewState.DASHBOARD);
   const [selectedClient, setSelectedClient] = useState<Client | null>(null);
@@ -42,307 +47,26 @@ const App: React.FC = () => {
   }, []);
 
   // App State
-  const [businessProfile, setBusinessProfile] = useState<BusinessProfile>(DEFAULT_BUSINESS);
-  const [clients, setClients] = useState<Client[]>([]);
-  const [appointments, setAppointments] = useState<Appointment[]>([]);
-  const [expenses, setExpenses] = useState<Expense[]>([]);
-  const [ratings, setRatings] = useState<ClientRating[]>([]);
-  const [bonusEntries, setBonusEntries] = useState<BonusEntry[]>([]);
+  const {
+    businessProfile, setBusinessProfile, clients, setClients, appointments, setAppointments, expenses, setExpenses,
+    ratings, setRatings, bonusEntries, setBonusEntries, setAll, status, newProfile, sync,
+  } = useAccount(email);
+  const [isDemoMode, setIsDemoMode] = useState(false);
+  const [notice, setNotice] = useState<NoticeContent | null>(null);
+  const [bookingSlug, setBookingSlug] = useState<string | null>(null);
+  const [showLoginModal, setShowLoginModal] = useState(false);
 
-  // Helper function to get storage key based on user email
-  const getStorageKey = (email: string | null): string => {
-    if (!email || email === DEFAULT_BUSINESS.email) {
-      return 'business_data_default'; // Return default key if no email
-    }
-    // Create a safe key from email (replace special chars)
-    const emailKey = email.replace(/[^a-zA-Z0-9]/g, '_');
-    return `business_data_${emailKey}`;
-  };
-
-  // Track if we've loaded data to prevent overwriting with defaults
-  const [dataLoaded, setDataLoaded] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
-
-  const parseLocalDate = (dateStr: string): Date => new Date(`${dateStr}T12:00:00`);
-
-  const isOccurrenceOnDate = (appt: Appointment, targetDateStr: string): boolean => {
-    if (appt.date === targetDateStr) return true;
-    if (!appt.recurrence) return false;
-
-    const apptDate = parseLocalDate(appt.date);
-    const targetDate = parseLocalDate(targetDateStr);
-    if (targetDate < apptDate) return false;
-    if (appt.recurrence.endDate && targetDate > parseLocalDate(appt.recurrence.endDate)) return false;
-
-    const diffTime = Math.abs(targetDate.getTime() - apptDate.getTime());
-    const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24));
-
-    if (appt.recurrence.frequency === 'WEEKLY') {
-      if (appt.recurrence.daysOfWeek && appt.recurrence.daysOfWeek.length > 0) {
-        const targetDayOfWeek = targetDate.getDay();
-        if (!appt.recurrence.daysOfWeek.includes(targetDayOfWeek)) return false;
-        const getWeekStart = (d: Date) => {
-          const date = new Date(d);
-          date.setDate(date.getDate() - date.getDay());
-          date.setHours(12, 0, 0, 0);
-          return date;
-        };
-        const weeksDiff = Math.round(
-          (getWeekStart(targetDate).getTime() - getWeekStart(apptDate).getTime()) / (7 * 24 * 60 * 60 * 1000)
-        );
-        return weeksDiff >= 0 && weeksDiff % appt.recurrence.interval === 0;
-      }
-      if (diffDays % 7 !== 0) return false;
-      return (diffDays / 7) % appt.recurrence.interval === 0;
-    }
-
-    if (appt.recurrence.frequency === 'MONTHLY') {
-      if (targetDate.getDate() !== apptDate.getDate()) return false;
-      const monthDiff = (targetDate.getFullYear() - apptDate.getFullYear()) * 12 +
-                        (targetDate.getMonth() - apptDate.getMonth());
-      return monthDiff % appt.recurrence.interval === 0;
-    }
-
-    return false;
-  };
-
-  const isOverriddenRecurringOnDate = (appt: Appointment, dateStr: string): boolean => {
-    if (!appt.recurrence) return false;
-    return appointments.some(candidate =>
-      !candidate.recurrence &&
-      (candidate.id.endsWith('_completed') || candidate.id.endsWith('_cancelled')) &&
-      candidate.date === dateStr &&
-      candidate.time === appt.time &&
-      candidate.serviceId === appt.serviceId &&
-      candidate.clientName === appt.clientName
-    );
-  };
-
-  // Load user data from API when authenticated
+  // The session ended on the server. Unsaved work stays on this device and is sent after signing in again.
   useEffect(() => {
-    if (!authLoading && isAuthenticated && !dataLoaded) {
-      const loadData = async () => {
-        try {
-          // First, try to get email from backend session (most reliable)
-          let userEmail: string | null = null;
-          try {
-            const { getCurrentUser } = await import('./services/apiService');
-            const userResult = await getCurrentUser();
-            if (userResult.data && userResult.data.email) {
-              userEmail = userResult.data.email;
-              console.log('✅ Got email from backend session:', userEmail);
-              // Update business profile email if we got it from backend
-              if (userEmail && (!businessProfile.email || businessProfile.email === DEFAULT_BUSINESS.email)) {
-                setBusinessProfile(prev => ({ ...prev, email: userEmail! }));
-              }
-            }
-          } catch (e) {
-            console.warn('Could not get email from backend session, using token/fallback');
-          }
-          
-          // Fallback to token or business profile email
-          const emailFromToken = getUserEmailFromToken(accessToken);
-          const email = userEmail || emailFromToken || businessProfile.email;
-          console.log('🔄 Loading data for user:', email || 'unknown');
-          
-          const result = await loadUserData();
-          
-          if (result.error) {
-            // If API is unavailable, silently fall back to localStorage (this is expected)
-            if (result.error === 'API_UNAVAILABLE') {
-              console.info('Backend API not available, using localStorage for data persistence');
-            } else {
-              console.warn('Failed to load data from API:', result.error);
-            }
-            // Fall back to localStorage if API fails (only if API is truly unavailable)
-            // This ensures cross-device sync when backend is available
-            if (result.error === 'API_UNAVAILABLE') {
-              console.warn('⚠️ Backend API not available - using localStorage (data will NOT sync across devices)');
-              if (email && email !== DEFAULT_BUSINESS.email) {
-                const storageKey = getStorageKey(email);
-                const saved = localStorage.getItem(storageKey);
-                if (saved) {
-                  const data = JSON.parse(saved);
-                  if (data.businessProfile) setBusinessProfile(data.businessProfile);
-                  if (data.clients) setClients(data.clients);
-                  if (data.appointments) setAppointments(data.appointments);
-                  if (data.expenses) setExpenses(data.expenses);
-                  if (data.ratings) setRatings(data.ratings);
-                  if (data.bonusEntries) setBonusEntries(data.bonusEntries);
-                  console.log('📦 Loaded data from localStorage (API unavailable):', {
-                    appointments: data.appointments?.length || 0
-                  });
-                } else {
-                  console.log('📦 No localStorage data found for:', email);
-                }
-              }
-            } else {
-              // API is available but returned an error - don't use localStorage
-              // This ensures we always use backend when it's configured
-              console.error('❌ Backend API error (not using localStorage fallback):', result.error);
-            }
-          } else if (result.data) {
-            // Update business profile email if we got it from backend or token
-            if (email && (!businessProfile.email || businessProfile.email === DEFAULT_BUSINESS.email)) {
-              setBusinessProfile(prev => ({ ...prev, email }));
-            }
-            
-            // Always set data from backend, even if arrays are empty (this ensures sync)
-            if (result.data.businessProfile) {
-              setBusinessProfile(result.data.businessProfile);
-            }
-            // Set arrays - use empty array if not provided to ensure clean state
-            setClients(result.data.clients || []);
-            setAppointments(result.data.appointments || []);
-            setExpenses(result.data.expenses || []);
-            setRatings(result.data.ratings || []);
-            setBonusEntries(result.data.bonusEntries || []);
-            
-            console.log('✅ Loaded data from backend:', {
-              appointments: result.data.appointments?.length || 0,
-              clients: result.data.clients?.length || 0,
-              expenses: result.data.expenses?.length || 0
-            });
-            
-            // If backend data is empty but we have localStorage data, merge them
-            // This helps migrate data from localStorage to backend
-            if (email && email !== DEFAULT_BUSINESS.email) {
-              const storageKey = getStorageKey(email);
-              const saved = localStorage.getItem(storageKey);
-              if (saved) {
-                const localData = JSON.parse(saved);
-                // If backend has no appointments but localStorage does, use localStorage data
-                // This ensures data migration from localStorage to backend
-                if ((!result.data.appointments || result.data.appointments.length === 0) && 
-                    localData.appointments && localData.appointments.length > 0) {
-                  console.log('🔄 Migrating localStorage data to backend:', {
-                    appointments: localData.appointments.length
-                  });
-                  // Merge: use backend data as base, but add localStorage data if backend is empty
-                  const mergedData = {
-                    businessProfile: result.data.businessProfile || localData.businessProfile || businessProfile,
-                    clients: result.data.clients?.length > 0 ? result.data.clients : (localData.clients || []),
-                    appointments: result.data.appointments?.length > 0 ? result.data.appointments : (localData.appointments || []),
-                    expenses: result.data.expenses?.length > 0 ? result.data.expenses : (localData.expenses || []),
-                    ratings: result.data.ratings?.length > 0 ? result.data.ratings : (localData.ratings || [])
-                  };
-                  
-                  // Update state with merged data
-                  if (mergedData.businessProfile) setBusinessProfile(mergedData.businessProfile);
-                  setClients(mergedData.clients);
-                  setAppointments(mergedData.appointments);
-                  setExpenses(mergedData.expenses);
-                  setRatings(mergedData.ratings);
-                  
-                  // Save merged data to backend immediately
-                  setTimeout(async () => {
-                    const saveResult = await saveUserData(mergedData);
-                    if (!saveResult.error) {
-                      console.log('✅ Migrated data to backend successfully');
-                    }
-                  }, 500);
-                }
-              }
-            }
-          }
-          setDataLoaded(true);
-        } catch (error) {
-          console.error('Error loading user data:', error);
-          setDataLoaded(true); // Mark as loaded even on error to prevent retries
-        }
-      };
-      
-      loadData();
-    } else if (!isAuthenticated && !isDemoMode) {
-      // Reset dataLoaded when user logs out (but not in demo mode)
-      setDataLoaded(false);
-    }
-  }, [authLoading, isAuthenticated, accessToken, dataLoaded]);
-
-  // Save user data to API whenever it changes (if authenticated)
-  // Debounce saves to avoid too many API calls
-  useEffect(() => {
-    if (isAuthenticated && !isDemoMode && businessProfile.email && businessProfile.email !== DEFAULT_BUSINESS.email && dataLoaded) {
-      // Debounce saves - wait 1 second after last change
-      const timeoutId = setTimeout(async () => {
-        if (isSaving) return; // Don't save if already saving
-        
-        setIsSaving(true);
-        try {
-          const result = await saveUserData({
-            businessProfile,
-            clients,
-            appointments,
-            expenses,
-            ratings,
-            bonusEntries
-          });
-          
-          if (result.error) {
-            // If API is unavailable, silently fall back to localStorage (this is expected)
-            if (result.error === 'API_UNAVAILABLE') {
-              console.warn('⚠️ Backend API not available - data will NOT sync across devices. Please configure VITE_API_URL.');
-            } else {
-              console.warn('Failed to save data to API:', result.error);
-            }
-            // Fall back to localStorage if API fails
-            const storageKey = getStorageKey(businessProfile.email);
-            const dataToSave = {
-              businessProfile,
-              clients,
-              appointments,
-              expenses,
-              ratings,
-              bonusEntries
-            };
-            localStorage.setItem(storageKey, JSON.stringify(dataToSave));
-          } else {
-            console.log('✅ Saved data to backend:', {
-              appointments: appointments.length,
-              clients: clients.length,
-              expenses: expenses.length
-            });
-          }
-        } catch (error) {
-          console.error('Error saving user data:', error);
-          // Fall back to localStorage
-          const storageKey = getStorageKey(businessProfile.email);
-          const dataToSave = {
-            businessProfile,
-            clients,
-            appointments,
-            expenses,
-            ratings,
-            bonusEntries
-          };
-          localStorage.setItem(storageKey, JSON.stringify(dataToSave));
-        } finally {
-          setIsSaving(false);
-        }
-      }, 1000); // Wait 1 second after last change
-
-      return () => clearTimeout(timeoutId);
-    }
-  }, [businessProfile, clients, appointments, expenses, ratings, bonusEntries, isAuthenticated, dataLoaded, isSaving]);
+    if (status !== 'signed-out' || !email) return;
+    sessionEnded();
+    setAll({});
+    setShowLoginModal(true);
+    setNotice({ text: 'Please sign in again to continue.' });
+  }, [status, email, sessionEnded, setAll]);
 
   // Chat State
   const [isChatOpen, setIsChatOpen] = useState(false);
-
-  // Check for rating page URL on mount
-  useEffect(() => {
-    const path = window.location.pathname;
-    const params = new URLSearchParams(window.location.search);
-    
-    // Check if we're on a rating page: /rate/:appointmentId?token=...
-    if (path.startsWith('/rate/')) {
-      const appointmentId = path.split('/rate/')[1]?.split('?')[0];
-      const token = params.get('token');
-      
-      if (appointmentId && token) {
-        setCurrentView(ViewState.RATING_PAGE);
-      }
-    }
-  }, []);
 
   // Apply Theme Effect
   useEffect(() => {
@@ -368,7 +92,7 @@ const App: React.FC = () => {
       const now = new Date();
       const today = toLocalDateStr(now);
 
-      appointments.forEach(appt => {
+      appointmentsOn(appointments, today).forEach(appt => {
         if (
           appt.status === AppointmentStatus.CANCELLED ||
           appt.status === AppointmentStatus.COMPLETED ||
@@ -376,7 +100,6 @@ const App: React.FC = () => {
         ) {
           return;
         }
-        if (!isOccurrenceOnDate(appt, today) || isOverriddenRecurringOnDate(appt, today)) return;
 
         const startTime = new Date(`${today}T${appt.time}:00`);
         const timeUntilStart = startTime.getTime() - now.getTime();
@@ -407,75 +130,26 @@ const App: React.FC = () => {
   }, [appointments, businessProfile.calendarNotificationsEnabled, businessProfile.services]);
 
   // Handlers
-  const handleLogin = async (email?: string) => {
-    // Auth state is already set by LoginView via auth context
-    // Update business profile email if provided (for email/password sign-in)
-    if (email && (!businessProfile.email || businessProfile.email === DEFAULT_BUSINESS.email)) {
-      setBusinessProfile(prev => ({ ...prev, email: email }));
-    }
-    
-    // Reset dataLoaded to force reload from backend after login
-    // This ensures we get fresh data from the backend, not stale localStorage
-    setDataLoaded(false);
-    
-    // Try to get email from backend session to ensure we're using the correct email
-    try {
-      const { getCurrentUser } = await import('./services/apiService');
-      const userResult = await getCurrentUser();
-      if (userResult.data && userResult.data.email) {
-        const backendEmail = userResult.data.email;
-        console.log('✅ Got email from backend session:', backendEmail);
-        if (backendEmail && (!businessProfile.email || businessProfile.email === DEFAULT_BUSINESS.email)) {
-          setBusinessProfile(prev => ({ ...prev, email: backendEmail }));
-        }
-      }
-    } catch (e) {
-      console.warn('Could not get email from backend session:', e);
-    }
-    
-    setShowOnboarding(false);
+  const handleLogin = (address: string) => {
+    setIsDemoMode(false);
+    setShowLoginModal(false);
+    signedIn(address);
   };
 
-  const handleSignup = (name: string, businessName: string, email: string) => {
-      // Create new profile based on sign up info
-      const newProfile: BusinessProfile = {
-          ...DEFAULT_BUSINESS,
-          ownerName: name,
-          name: businessName,
-          email: email,
-      };
-      
-      setBusinessProfile(newProfile);
-      setAppointments([]);
-      setClients([]);
-      setExpenses([]);
-      setRatings([]);
-      setBonusEntries([]);
-      setDataLoaded(true); // Mark as loaded (new account, no data to load)
-
-      // Auth state is already set by LoginView via auth context
-      setShowOnboarding(true);
+  const handleSignup = (ownerName: string, name: string, address: string) => {
+    newProfile.current = { ownerName, name };
+    handleLogin(address);
+    setShowOnboarding(true);
   };
 
   const handleLogout = async () => {
-    // Logout from API
-    try {
-      await apiLogout();
-    } catch (error) {
-      console.error('Error logging out from API:', error);
-    }
-    
-    authLogout(); // Use auth context logout to clear persisted token
-    // Reset to default state (data will be loaded when they sign back in)
-    setBusinessProfile(DEFAULT_BUSINESS);
-    setClients([]);
-    setAppointments([]);
-    setExpenses([]);
-    setRatings([]);
-    setBonusEntries([]);
-    setDataLoaded(false); // Reset data loaded flag
-    setIsDemoMode(false); // Reset demo mode
-    setCurrentView(ViewState.DASHBOARD); // Reset view on logout
+    const saved = await sync.current?.flush();
+    if (saved === false && !confirm('Some changes on this device have not been saved to your account. Sign out and lose them?')) return;
+    sync.current?.forget();
+    await logout();
+    setAll({});
+    setBookingSlug(null);
+    setCurrentView(ViewState.DASHBOARD);
   };
 
   const handleUpdateBusiness = (updatedProfile: BusinessProfile) => {
@@ -483,7 +157,7 @@ const App: React.FC = () => {
   };
 
   const handleAddClient = (newClient: Client) => {
-    setClients([...clients, newClient]);
+    setClients(prev => [...prev, newClient]);
   };
 
   const handleUpdateClient = (updatedClient: Client) => {
@@ -497,61 +171,37 @@ const App: React.FC = () => {
     setClients(prev => prev.filter(c => c.id !== clientId));
   };
 
-  const handleUpdateAppointment = async (updatedAppt: Appointment) => {
-    // Update appointment in state (or insert if it doesn't exist)
-    let shouldSendRatingEmail = false;
-    setAppointments(prev => {
-      const idx = prev.findIndex(a => a.id === updatedAppt.id);
-      const previousAppt = idx >= 0 ? prev[idx] : undefined;
-      shouldSendRatingEmail =
-        previousAppt?.status !== AppointmentStatus.COMPLETED &&
-        updatedAppt.status === AppointmentStatus.COMPLETED;
+  // Completing an appointment asks the customer for a rating, once the completed visit has been saved.
+  const [justCompleted, setJustCompleted] = useState<Appointment | null>(null);
+  useEffect(() => {
+    if (!justCompleted) return;
+    setJustCompleted(null);
+    const client = clients.find(c => c.id === justCompleted.clientId);
+    const name = client?.name || justCompleted.clientName;
+    void (async () => {
+      if (!await sync.current?.flush()) return setNotice({ text: `Completed. The rating link for ${name} couldn't be created because Halo is offline.` });
+      const { data, error } = await requestRating(justCompleted.id);
+      if (!data) return setNotice({ text: `Completed, but the rating link for ${name} couldn't be created. ${error}` });
+      if (data.emailed) return setNotice({ text: `Emailed ${name} a link to rate their visit.` });
+      const why = client?.email ? "The email couldn't be sent." : 'They have no email address saved.';
+      setNotice({ text: `Rating link ready for ${name}. ${why}`, link: window.location.origin + data.path });
+    })();
+  }, [justCompleted, clients, sync]);
 
-      if (idx >= 0) {
-        const next = [...prev];
-        next[idx] = updatedAppt;
-        return next;
-      }
-      return [...prev, updatedAppt];
-    });
+  const askForRatingIfCompleted = (appt: Appointment, previous?: Appointment) => {
+    const isVisit = !appt.eventType || appt.eventType === 'APPOINTMENT';
+    if (email && isVisit && appt.status === AppointmentStatus.COMPLETED && previous?.status !== AppointmentStatus.COMPLETED) setJustCompleted(appt);
+  };
 
-    // Send rating email if appointment was just completed (never block UI updates)
-    if (shouldSendRatingEmail) {
-      try {
-        const client = clients.find(c => c.id === updatedAppt.clientId);
-        if (client && client.email) {
-          const service = businessProfile.services.find(s => s.id === updatedAppt.serviceId);
-          const ratingLink = `${window.location.origin}/rate/${updatedAppt.id}?token=${encodeURIComponent(btoa(updatedAppt.id + ':' + client.id))}`;
-
-          const { sendEmail, generateRatingEmailHTML } = await import('./services/emailService');
-          const { formatTime } = await import('./constants');
-
-          const emailSent = await sendEmail({
-            to: client.email,
-            subject: `Rate Your Experience at ${businessProfile.name}`,
-            html: generateRatingEmailHTML(
-              client.name,
-              businessProfile.name,
-              updatedAppt.date,
-              formatTime(updatedAppt.time),
-              service?.name || 'Service',
-              ratingLink
-            )
-          });
-
-          if (emailSent) {
-            console.log(`Rating email sent to ${client.email}`);
-          } else {
-            console.warn(`Failed to send rating email to ${client.email}`);
-          }
-        }
-      } catch (err) {
-        console.error('Error sending rating email:', err);
-      }
-    }
+  const handleUpdateAppointment = (updatedAppt: Appointment) => {
+    askForRatingIfCompleted(updatedAppt, appointments.find(a => a.id === updatedAppt.id));
+    setAppointments(prev => prev.some(a => a.id === updatedAppt.id)
+      ? prev.map(a => (a.id === updatedAppt.id ? updatedAppt : a))
+      : [...prev, updatedAppt]);
   };
 
   const handleAddAppointment = (newAppt: Appointment) => {
+    askForRatingIfCompleted(newAppt);
     setAppointments(prev => [...prev, newAppt]);
   };
 
@@ -560,11 +210,11 @@ const App: React.FC = () => {
   };
 
   const handleAddExpense = (newExpense: Expense) => {
-    setExpenses([...expenses, newExpense]);
+    setExpenses(prev => [...prev, newExpense]);
   };
 
   const handleDeleteExpense = (id: string) => {
-    setExpenses(expenses.filter(e => e.id !== id));
+    setExpenses(prev => prev.filter(e => e.id !== id));
   };
 
   const handleAddBonus = (entry: BonusEntry) => {
@@ -579,103 +229,16 @@ const App: React.FC = () => {
     setBonusEntries(prev => prev.filter(b => b.id !== id));
   };
 
-  // Demo mode state
-  const [isDemoMode, setIsDemoMode] = useState(false);
-
-  // Load demo data for non-authenticated users to explore the app
+  // Let people without an account explore the app
   const loadDemoData = () => {
-    const today = new Date();
-    const todayStr = toLocalDateStr(today);
-    const tomorrow = new Date(today); tomorrow.setDate(today.getDate() + 1);
-    const tomorrowStr = toLocalDateStr(tomorrow);
-    const dayAfter = new Date(today); dayAfter.setDate(today.getDate() + 2);
-    const dayAfterStr = toLocalDateStr(dayAfter);
-    const yesterday = new Date(today); yesterday.setDate(today.getDate() - 1);
-    const yesterdayStr = toLocalDateStr(yesterday);
-    const twoDaysAgo = new Date(today); twoDaysAgo.setDate(today.getDate() - 2);
-    const twoDaysAgoStr = toLocalDateStr(twoDaysAgo);
-
-    const demoProfile: BusinessProfile = {
-      name: 'Harmony Studio',
-      ownerName: 'Alex Rivera',
-      email: 'demo@halo.app',
-      category: 'Music Lessons',
-      themePreference: 'dark',
-      taxRate: 15,
-      monthlyRevenueGoal: 5000,
-      avatarUrl: '',
-      workingHours: { start: '09:00', end: '18:00' },
-      services: [
-        { id: 'svc-1', name: 'Piano Lesson', durationMin: 60, price: 75, description: '1-on-1 piano instruction', pricePerPerson: false },
-        { id: 'svc-2', name: 'Guitar Lesson', durationMin: 45, price: 60, description: 'Acoustic & electric guitar', pricePerPerson: false },
-        { id: 'svc-3', name: 'Group Workshop', durationMin: 90, price: 40, description: 'Group music workshop', pricePerPerson: true },
-        { id: 'svc-4', name: 'Voice Coaching', durationMin: 60, price: 80, description: 'Vocal training & technique', pricePerPerson: false },
-      ]
-    };
-
-    const demoClients: Client[] = [
-      { id: 'cl-1', name: 'Sarah Chen', email: 'sarah@email.com', phone: '555-0101', notes: ['Prefers afternoon slots', 'Working on Chopin pieces'], preferences: 'Classical piano', lastVisit: yesterdayStr },
-      { id: 'cl-2', name: 'Marcus Johnson', email: 'marcus@email.com', phone: '555-0102', notes: ['Beginner level', 'Interested in blues'], preferences: 'Blues guitar', lastVisit: twoDaysAgoStr },
-      { id: 'cl-3', name: 'Emily Park', email: 'emily@email.com', phone: '555-0103', notes: ['Advanced student', 'Preparing for recital'], preferences: 'Jazz piano', lastVisit: todayStr },
-      { id: 'cl-4', name: 'James Wright', email: 'james@email.com', phone: '555-0104', notes: ['New student'], preferences: 'Rock guitar', lastVisit: null },
-      { id: 'cl-5', name: 'Olivia Martinez', email: 'olivia@email.com', phone: '555-0105', notes: ['Voice & piano combo', 'Musical theater focus'], preferences: 'Broadway repertoire', lastVisit: yesterdayStr },
-    ];
-
-    const demoAppointments: Appointment[] = [
-      // Past completed appointments
-      { id: 'apt-1', clientId: 'cl-1', clientName: 'Sarah Chen', serviceId: 'svc-1', date: twoDaysAgoStr, time: '10:00', status: AppointmentStatus.COMPLETED },
-      { id: 'apt-2', clientId: 'cl-2', clientName: 'Marcus Johnson', serviceId: 'svc-2', date: twoDaysAgoStr, time: '14:00', status: AppointmentStatus.COMPLETED },
-      { id: 'apt-3', clientId: 'cl-5', clientName: 'Olivia Martinez', serviceId: 'svc-4', date: yesterdayStr, time: '11:00', status: AppointmentStatus.COMPLETED },
-      { id: 'apt-4', clientId: 'cl-3', clientName: 'Emily Park', serviceId: 'svc-1', date: yesterdayStr, time: '15:00', status: AppointmentStatus.COMPLETED },
-      // Today's appointments
-      { id: 'apt-5', clientId: 'cl-1', clientName: 'Sarah Chen', serviceId: 'svc-1', date: todayStr, time: '09:00', status: AppointmentStatus.CONFIRMED },
-      { id: 'apt-6', clientId: 'cl-3', clientName: 'Emily Park', serviceId: 'svc-1', date: todayStr, time: '11:00', status: AppointmentStatus.CONFIRMED },
-      { id: 'apt-7', clientId: 'cl-2', clientName: 'Marcus Johnson', serviceId: 'svc-2', date: todayStr, time: '14:00', status: AppointmentStatus.PENDING },
-      { id: 'apt-8', clientId: 'cl-5', clientName: 'Olivia Martinez', serviceId: 'svc-4', date: todayStr, time: '16:00', status: AppointmentStatus.CONFIRMED },
-      // A meeting event type
-      { id: 'apt-9', clientId: '', clientName: 'Staff sync-up', serviceId: 'EVENT', date: todayStr, time: '13:00', status: AppointmentStatus.CONFIRMED, eventType: 'MEETING' },
-      // Tomorrow
-      { id: 'apt-10', clientId: 'cl-4', clientName: 'James Wright', serviceId: 'svc-2', date: tomorrowStr, time: '10:00', status: AppointmentStatus.CONFIRMED, notes: 'First lesson — intro assessment' },
-      { id: 'apt-11', clientId: 'cl-1', clientName: 'Sarah Chen', serviceId: 'svc-1', date: tomorrowStr, time: '14:00', status: AppointmentStatus.CONFIRMED, recurrence: { frequency: 'WEEKLY', interval: 1 } },
-      // Group workshop
-      { id: 'apt-12', clientId: 'cl-3', clientName: 'Emily Park', clientIds: ['cl-3', 'cl-5'], clientNames: ['Emily Park', 'Olivia Martinez'], serviceId: 'svc-3', date: dayAfterStr, time: '10:00', status: AppointmentStatus.CONFIRMED, numberOfPeople: 2 },
-      // Task
-      { id: 'apt-13', clientId: '', clientName: 'Order new sheet music', serviceId: 'EVENT', date: tomorrowStr, time: '09:00', status: AppointmentStatus.CONFIRMED, eventType: 'TASK' },
-      // Blocked time
-      { id: 'apt-14', clientId: '', clientName: '', serviceId: 'svc-1', date: dayAfterStr, time: '12:00', status: AppointmentStatus.BLOCKED, notes: 'Lunch break' },
-    ];
-
-    const demoExpenses: Expense[] = [
-      { id: 'exp-1', name: 'Sheet Music Bundle', amount: 45, date: twoDaysAgoStr, category: 'Supplies' },
-      { id: 'exp-2', name: 'Piano Tuning', amount: 120, date: yesterdayStr, category: 'Other' },
-      { id: 'exp-3', name: 'Studio Rent', amount: 800, date: todayStr, category: 'Rent' },
-      { id: 'exp-4', name: 'Facebook Ads', amount: 50, date: todayStr, category: 'Marketing' },
-    ];
-
-    const demoBonusEntries: BonusEntry[] = [
-      { id: 'bon-1', description: 'Tip from Sarah', amount: 20, date: yesterdayStr },
-    ];
-
-    setBusinessProfile(demoProfile);
-    setClients(demoClients);
-    setAppointments(demoAppointments);
-    setExpenses(demoExpenses);
-    setRatings([]);
-    setBonusEntries(demoBonusEntries);
+    setAll(demoAccount());
     setIsDemoMode(true);
-    setDataLoaded(true);
     navigateTo(ViewState.DASHBOARD);
   };
 
   const exitDemoMode = () => {
-    setBusinessProfile(DEFAULT_BUSINESS);
-    setClients([]);
-    setAppointments([]);
-    setExpenses([]);
-    setRatings([]);
-    setBonusEntries([]);
+    setAll({});
     setIsDemoMode(false);
-    setDataLoaded(false);
     navigateTo(ViewState.DASHBOARD);
   };
 
@@ -691,99 +254,39 @@ const App: React.FC = () => {
   };
 
   const handleResetEarnings = async () => {
-    if (!confirm('Are you sure you want to reset all earnings? This will remove all completed appointments and expenses. A summary email will be sent to your email address.')) {
-      return;
-    }
+    if (!confirm('Reset all earnings? This removes every completed appointment, expense and bonus. Halo will email you a summary first.')) return;
 
-    try {
-      // Collect all completed appointments and expenses before clearing
-      const completedAppointments = appointments.filter(a => a.status === AppointmentStatus.COMPLETED);
-      const allExpenses = [...expenses];
-
-      // Calculate earnings before reset
-      const getAppointmentPrice = (appt: Appointment): number => {
-        const service = businessProfile.services.find(s => s.id === appt.serviceId);
-        if (!service) return 0;
-        if (service.pricePerPerson) {
-          const numPeople = appt.numberOfPeople || (appt.clientIds?.length || appt.clientNames?.length || 1);
-          return service.price * numPeople;
-        }
-        return service.price;
-      };
-
-      const grossRevenue = completedAppointments.reduce((total, appt) => total + getAppointmentPrice(appt), 0);
-      const totalExpenses = allExpenses.reduce((total, exp) => total + exp.amount, 0);
-      const writeOffs = allExpenses
-        .filter(exp => ['Supplies', 'Rent', 'Marketing'].includes(exp.category))
-        .reduce((total, exp) => total + exp.amount, 0);
-      const taxableIncome = Math.max(0, grossRevenue - writeOffs);
-      const estimatedTax = taxableIncome * (businessProfile.taxRate / 100);
-      const netEarnings = grossRevenue - totalExpenses - estimatedTax;
-
-      // Prepare appointment data for email
-      const appointmentData = completedAppointments.map(appt => {
-        const service = businessProfile.services.find(s => s.id === appt.serviceId);
-        const price = getAppointmentPrice(appt);
-        return {
+    const completed = appointments.filter(a => a.status === AppointmentStatus.COMPLETED);
+    const totals = earnings({ business: businessProfile, appointments, bonusEntries, expenses, today: toLocalDateStr() });
+    const { sendEmail, generateEarningsResetEmailHTML } = await import('./services/emailService');
+    const emailed = await sendEmail({
+      to: businessProfile.email,
+      subject: `Earnings Reset - ${businessProfile.name}`,
+      html: generateEarningsResetEmailHTML(
+        businessProfile.name,
+        businessProfile.ownerName,
+        new Date().toLocaleString('en-US', { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
+        completed.length,
+        totals.gross,
+        totals.expenses,
+        totals.tax,
+        totals.net,
+        completed.map(appt => ({
           date: appt.date,
           time: appt.time,
           clientName: appt.clientName || 'Unknown Client',
-          serviceName: service?.name || 'Unknown Service',
-          amount: price
-        };
-      });
+          serviceName: businessProfile.services.find(s => s.id === appt.serviceId)?.name || 'Unknown Service',
+          amount: appointmentPrice(appt, businessProfile.services)
+        })),
+        expenses.map(({ name, category, amount, date }) => ({ name, category, amount, date }))
+      )
+    });
+    if (!emailed && !confirm("The summary email couldn't be sent, so you won't have a copy. Reset anyway? Choose Cancel to download your report or create a Save Point first.")) return;
 
-      // Prepare expense data for email
-      const expenseData = allExpenses.map(exp => ({
-        name: exp.name,
-        category: exp.category,
-        amount: exp.amount,
-        date: exp.date
-      }));
-
-      // Generate and send reset email
-      const { sendEmail, generateEarningsResetEmailHTML } = await import('./services/emailService');
-      const resetDate = new Date().toLocaleDateString('en-US', { 
-        year: 'numeric', 
-        month: 'long', 
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit'
-      });
-
-      const emailSent = await sendEmail({
-        to: businessProfile.email || 'noreply@halo.app',
-        subject: `Earnings Reset - ${businessProfile.name}`,
-        html: generateEarningsResetEmailHTML(
-          businessProfile.name,
-          businessProfile.ownerName,
-          resetDate,
-          completedAppointments.length,
-          grossRevenue,
-          totalExpenses,
-          estimatedTax,
-          netEarnings,
-          appointmentData,
-          expenseData
-        )
-      });
-
-      if (emailSent) {
-        console.log('Earnings reset email sent successfully');
-      } else {
-        console.warn('Failed to send earnings reset email');
-      }
-
-      // Clear completed appointments, all expenses, and bonus entries
-      setAppointments(prev => prev.filter(a => a.status !== AppointmentStatus.COMPLETED));
-      setExpenses([]);
-      setBonusEntries([]);
-
-      alert('Earnings have been reset. A summary email has been sent to your email address.');
-    } catch (error) {
-      console.error('Error resetting earnings:', error);
-      alert('An error occurred while resetting earnings. Please try again.');
-    }
+    setAppointments(prev => prev.filter(a => a.status !== AppointmentStatus.COMPLETED));
+    setExpenses([]);
+    setBonusEntries([]);
+    setNotice({ text: emailed ? 'Earnings reset. A summary is in your email.' : 'Earnings reset.' });
   };
 
   const handleAddRating = (rating: Omit<ClientRating, 'id'>) => {
@@ -800,104 +303,79 @@ const App: React.FC = () => {
     ));
   };
 
-  const handlePublicBooking = (newAppt: Appointment, newClients: Client[]) => {
-      // Handle all clients (single or multiple)
-      const clientsToAdd: Client[] = [];
-      const clientIdMap: { [email: string]: string } = {}; // Map email to existing client ID
-      
-      // Check each client and either use existing or add new
-      newClients.forEach(client => {
-        const existingClient = clients.find(c => c.email.toLowerCase() === client.email.toLowerCase());
-        if (existingClient) {
-          clientIdMap[client.email.toLowerCase()] = existingClient.id;
-        } else {
-          clientsToAdd.push(client);
-          clientIdMap[client.email.toLowerCase()] = client.id;
-        }
-      });
-      
-      // Update appointment client IDs if they don't match existing clients
-      if (newAppt.clientIds) {
-        newAppt.clientIds = newAppt.clientIds.map((id, idx) => {
-          const clientEmail = newClients[idx]?.email.toLowerCase();
-          return clientIdMap[clientEmail] || id;
-        });
-        newAppt.clientNames = newAppt.clientIds.map(id => {
-          const client = [...clients, ...clientsToAdd].find(c => c.id === id);
-          return client?.name || '';
-        });
-      }
-      
-      // Set primary client for backward compatibility
-      newAppt.clientId = newAppt.clientIds?.[0] || newClients[0].id;
-      newAppt.clientName = newAppt.clientNames?.[0] || newClients[0].name;
-      
-      // Add new clients and appointment
-      if (clientsToAdd.length > 0) {
-        setClients(prev => [...prev, ...clientsToAdd]);
-      }
-      setAppointments(prev => [...prev, newAppt]);
+  /** The owner's public link. Saves first, so customers see the latest services and hours. */
+  const getBookingLink = async () => {
+    await sync.current?.flush();
+    const { data, error } = await createBookingLink();
+    if (!data) { setNotice({ text: error! }); return null; }
+    void sync.current?.refresh();
+    return data;
   };
 
-  const handleCopyLink = () => {
-      // Simulate copying a real URL
-      const mockUrl = `https://halo.app/book/${businessProfile.name.toLowerCase().replace(/\s+/g, '-')}`;
-      navigator.clipboard.writeText(mockUrl);
+  const handleCopyLink = async () => {
+    const link = await getBookingLink();
+    if (!link) return;
+    const url = window.location.origin + link.path;
+    try {
+      await navigator.clipboard.writeText(url);
       setLinkCopied(true);
       setTimeout(() => setLinkCopied(false), 3000);
+    } catch {
+      setNotice({ text: 'Your booking link', link: url }); // Some browsers refuse a copy that needed a request first
+    }
   };
 
-  // State for login modal
-  const [showLoginModal, setShowLoginModal] = useState(false);
+  const handleOpenBookingPage = async () => {
+    if (isDemoMode) return navigateTo(ViewState.BOOKING_PUBLIC);
+    if (!isAuthenticated) return setShowLoginModal(true);
+    const link = await getBookingLink();
+    if (!link) return;
+    setBookingSlug(link.slug);
+    navigateTo(ViewState.BOOKING_PUBLIC);
+  };
 
-  // Close login modal when user becomes authenticated (only after loading is complete)
-  // This prevents closing the modal while auth state is still being restored
-  useEffect(() => {
-    if (!authLoading && isAuthenticated && showLoginModal) {
-      setShowLoginModal(false);
-    }
-  }, [authLoading, isAuthenticated, showLoginModal]);
+  // The demo books into the example data. Everyone else uses the same page and server rules as their customers.
+  const demoBooking = useMemo<BookingSource>(() => ({
+    getBusiness: async () => ({ data: publicBusiness(businessProfile, new Date()) }),
+    getSlots: async (serviceId, date) => {
+      const service = businessProfile.services.find(s => s.id === serviceId)!;
+      return { data: availableSlots({ business: businessProfile, appointments, service, date, now: new Date() }) };
+    },
+    book: async (request) => {
+      try {
+        setAll(addBooking({ businessProfile, clients, appointments, expenses, ratings, bonusEntries }, businessProfile, request, new Date()));
+        return {};
+      } catch (e) { return { error: (e as Error).message }; }
+    },
+  }), [businessProfile, clients, appointments, expenses, ratings, bonusEntries, setAll]);
+  const ownerBooking = useMemo(() => (bookingSlug ? onlineBooking(bookingSlug) : null), [bookingSlug]);
 
-  // 1. Check for Rating Page - accessible without auth
-  if (currentView === ViewState.RATING_PAGE) {
-    const path = window.location.pathname;
-    const params = new URLSearchParams(window.location.search);
-    const appointmentId = path.split('/rate/')[1]?.split('?')[0] || '';
-    const token = params.get('token') || '';
-    
-    const appointment = appointments.find(a => a.id === appointmentId);
-    const client = appointment ? clients.find(c => c.id === appointment.clientId) : undefined;
-    
-    return (
-      <RatingPage
-        appointmentId={appointmentId}
-        token={token}
-        appointment={appointment}
-        client={client}
-        business={businessProfile}
-        onSubmitRating={handleAddRating}
-      />
-    );
+  // 1. The booking page, as customers see it
+  if (currentView === ViewState.BOOKING_PUBLIC && (isDemoMode || ownerBooking)) {
+    return <BookingForm source={ownerBooking ?? demoBooking} onExit={() => { void sync.current?.refresh(); navigateTo(ViewState.DASHBOARD); }} />;
   }
 
-  // 2. Check for Public View (Booking Form) - accessible without auth
-  if (currentView === ViewState.BOOKING_PUBLIC) {
-      return (
-        <BookingForm 
-            business={businessProfile} 
-            onBackToAdmin={() => navigateTo(ViewState.DASHBOARD)} 
-            onBookAppointment={handlePublicBooking}
-        />
-      );
-  }
-
-  // 3. Show loading state while auth is being restored (prevents redirect loops)
-  if (authLoading) {
+  // 2. Show loading state while auth is being restored (prevents redirect loops)
+  const isLoadingData = isAuthenticated && status === 'loading';
+  if (authLoading || isLoadingData) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-zinc-50 dark:bg-black">
         <div className="text-center">
           <div className="w-12 h-12 border-4 border-orange-600 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-          <p className="text-zinc-500 dark:text-zinc-400 uppercase tracking-wider text-sm">Authenticating...</p>
+          <p className="text-zinc-500 dark:text-zinc-400 uppercase tracking-wider text-sm">{authLoading ? 'Authenticating...' : 'Loading your data...'}</p>
+        </div>
+      </div>
+    );
+  }
+
+  // 3. Never show an empty business when loading failed: it looks like everything was deleted
+  if (isAuthenticated && status === 'load-failed') {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-zinc-50 dark:bg-black p-6">
+        <div className="text-center max-w-sm" role="alert">
+          <h1 className="text-xl font-bold mb-2">We couldn't load your data</h1>
+          <p className="text-zinc-600 dark:text-zinc-400 mb-6">Your data is safe and nothing has been changed. Check your connection and try again.</p>
+          <button onClick={() => void sync.current?.load()} className="px-6 py-3 bg-orange-600 text-black font-bold">Try again</button>
         </div>
       </div>
     );
@@ -981,6 +459,7 @@ const App: React.FC = () => {
         return <Dashboard 
             business={businessProfile} 
             appointments={appointments}
+            bonusEntries={bonusEntries}
             ratings={ratings}
             onViewAllAppointments={() => navigateTo(ViewState.CLIENTS)} 
             onUpdateAppointment={handleUpdateAppointment}
@@ -1081,7 +560,7 @@ const App: React.FC = () => {
         {/* Public Booking Actions */}
         <div className="p-4 lg:p-6 border-t border-zinc-200 dark:border-zinc-800 space-y-2 lg:space-y-3">
              <button 
-                onClick={() => navigateTo(ViewState.BOOKING_PUBLIC)}
+                onClick={handleOpenBookingPage}
                 className="w-full flex items-center justify-center lg:justify-start gap-3 p-3 bg-orange-600 text-black hover:bg-white transition-colors uppercase font-bold text-xs tracking-widest shadow-lg"
              >
                 <Globe className="w-4 h-4 flex-shrink-0" />
@@ -1265,6 +744,8 @@ const App: React.FC = () => {
         business={businessProfile}
         clients={clients}
         appointments={appointments}
+        bonusEntries={bonusEntries}
+        expenses={expenses}
         onAddClient={handleAddClient}
         onAddAppointment={handleAddAppointment}
       />
@@ -1281,14 +762,8 @@ const App: React.FC = () => {
             </button>
             <div className="relative">
               <LoginView 
-                onLogin={(email) => {
-                  handleLogin(email);
-                  setShowLoginModal(false);
-                }} 
-                onSignup={(name, businessName, email) => {
-                  handleSignup(name, businessName, email);
-                  setShowLoginModal(false);
-                }} 
+                onLogin={handleLogin}
+                onSignup={handleSignup}
               />
             </div>
           </div>
@@ -1305,6 +780,12 @@ const App: React.FC = () => {
       )}
 
       {/* PWA: Offline indicator + Install prompt */}
+      {notice && <Notice {...notice} onClose={() => setNotice(null)} />}
+      {isAuthenticated && status === 'offline' && (
+        <p role="status" className="fixed bottom-20 lg:bottom-4 left-4 z-50 max-w-[calc(100%-6rem)] bg-zinc-900 text-white text-sm px-4 py-3 border border-zinc-700">
+          Halo can't be reached. Your changes are kept on this device and will be saved when it's back.
+        </p>
+      )}
       <OfflineIndicator />
       <PWAInstallPrompt />
     </div>

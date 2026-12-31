@@ -1,66 +1,103 @@
-
-import React, { useState } from 'react';
-import { BusinessProfile, Service, Appointment, Client, AppointmentStatus } from '../types';
-import { Calendar, CheckCircle, Clock, User, ArrowRight, ArrowLeft } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { CheckCircle, ArrowRight, ArrowLeft } from 'lucide-react';
 import { formatTime } from '../constants';
+import type { BookingRequest, Person, PublicBusiness, PublicService } from '../shared/booking';
 
-interface BookingFormProps {
-  business: BusinessProfile;
-  onBackToAdmin: () => void;
-  // New prop to handle actual data entry - accepts array of clients for multi-client appointments
-  onBookAppointment: (appt: Appointment, clients: Client[]) => void;
+type Result<T> = Promise<{ data?: T; error?: string }>;
+
+/** Where bookings go: Halo's server for customers, or the example data in the demo. */
+export interface BookingSource {
+  getBusiness(): Result<PublicBusiness>;
+  getSlots(serviceId: string, date: string): Result<string[]>;
+  book(request: BookingRequest): Result<unknown>;
 }
 
-const BookingForm: React.FC<BookingFormProps> = ({ business, onBackToAdmin, onBookAppointment }) => {
+interface BookingFormProps {
+  source: BookingSource;
+  /** Only for the owner's own preview. */
+  onExit?: () => void;
+}
+
+const MAX_DAYS_AHEAD = 90;
+const NOBODY: Person = { name: '', email: '', phone: '' };
+
+const lastBookableDay = (today: string) => {
+  const d = new Date(`${today}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + MAX_DAYS_AHEAD);
+  return d.toISOString().slice(0, 10);
+};
+const longDate = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+
+const Message: React.FC<{ title: string; children?: React.ReactNode }> = ({ title, children }) => (
+  <main className="min-h-screen bg-black text-white flex items-center justify-center p-6 text-center">
+    <div role="status"><h1 className="text-xl font-bold mb-2">{title}</h1>{children}</div>
+  </main>
+);
+
+const BookingForm: React.FC<BookingFormProps> = ({ source, onExit }) => {
+  const [business, setBusiness] = useState<PublicBusiness | null>(null);
+  const [loadError, setLoadError] = useState('');
   const [step, setStep] = useState<number>(1);
-  const [selectedService, setSelectedService] = useState<Service | null>(null);
+  const [selectedService, setSelectedService] = useState<PublicService | null>(null);
   const [selectedDate, setSelectedDate] = useState<string>('');
   const [selectedTime, setSelectedTime] = useState<string>('');
-  const [clientInfo, setClientInfo] = useState({ name: '', email: '', phone: '' });
-  const [multipleClients, setMultipleClients] = useState<Array<{ name: '', email: '', phone: '' }>>([{ name: '', email: '', phone: '' }]);
+  const [slots, setSlots] = useState<string[] | null>(null);
+  const [slotsVersion, setSlotsVersion] = useState(0);
+  const [people, setPeople] = useState<Person[]>([NOBODY]);
+  const [error, setError] = useState('');
+  const [isBooking, setIsBooking] = useState(false);
 
-  // Mock available times (stored as 24h, displayed as 12h)
-  const timeSlots = ["09:00", "10:30", "13:00", "14:30", "16:00"];
+  useEffect(() => {
+    let current = true;
+    void source.getBusiness().then((r) => { if (current) { if (r.data) setBusiness(r.data); else setLoadError(r.error!); } });
+    return () => { current = false; };
+  }, [source]);
 
-  const handleBook = () => {
-    if (!selectedService || !selectedDate || !selectedTime) return;
+  useEffect(() => {
+    if (!selectedService || !selectedDate) return;
+    let current = true;
+    setSlots(null);
+    void source.getSlots(selectedService.id, selectedDate).then((r) => {
+      if (!current) return;
+      setSlots(r.data ?? []);
+      if (r.error) setError(r.error);
+    });
+    return () => { current = false; };
+  }, [source, selectedService, selectedDate, slotsVersion]);
 
-    const isMultiClient = selectedService.pricePerPerson && multipleClients.length > 0;
-    const clientsToBook = isMultiClient ? multipleClients : [clientInfo];
-    
-    // Validate all clients have names
-    if (clientsToBook.some(c => !c.name.trim())) return;
+  const updatePerson = (index: number, change: Partial<Person>) =>
+    setPeople(people.map((p, i) => (i === index ? { ...p, ...change } : p)));
 
-    // 1. Create Client Objects
-    const newClients: Client[] = clientsToBook.map(clientInfo => ({
-        id: Math.random().toString(36).substr(2, 9),
-        name: clientInfo.name,
-        email: clientInfo.email,
-        phone: clientInfo.phone,
-        notes: [],
-        preferences: 'New Client via Online Booking',
-        lastVisit: null
-    }));
+  const goTo = (next: number) => { setError(''); setStep(next); };
 
-    // 2. Create Appointment Object (with multiple clients if applicable)
-    const newAppt: Appointment = {
-        id: Math.random().toString(36).substr(2, 9),
-        clientId: newClients[0].id, // First client for backward compatibility
-        clientName: newClients[0].name,
-        clientIds: newClients.map(c => c.id),
-        clientNames: newClients.map(c => c.name),
-        serviceId: selectedService.id,
-        date: selectedDate,
-        time: selectedTime,
-        status: AppointmentStatus.CONFIRMED // Auto-confirm for demo
-    };
-
-    // 3. Pass back to App with all clients
-    onBookAppointment(newAppt, newClients);
-    
-    // 4. Show success
-    setStep(4);
+  const handleBook = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isBooking) return;
+    setIsBooking(true);
+    setError('');
+    const r = await source.book({ serviceId: selectedService!.id, date: selectedDate, time: selectedTime, people });
+    setIsBooking(false);
+    if (!r.error) return setStep(4);
+    setError(r.error);
+    // Someone else may have taken the time, so go back and show what is left.
+    const left = await source.getSlots(selectedService!.id, selectedDate);
+    if (left.data && !left.data.includes(selectedTime)) {
+      setSelectedTime('');
+      setSlotsVersion(v => v + 1);
+      setStep(2);
+    }
   };
+
+  const startAgain = () => {
+    setSelectedService(null); setSelectedDate(''); setSelectedTime(''); setSlots(null); setPeople([NOBODY]); goTo(1);
+  };
+
+  if (loadError) return <Message title={loadError}>{onExit && <button onClick={onExit} className="underline p-3">Back to Halo</button>}</Message>;
+  if (!business) return <Message title="Loading..." />;
+
+  const total = selectedService ? selectedService.price * people.length : 0;
+  const inputClass = 'w-full p-4 bg-zinc-900 border border-zinc-700 text-white focus:border-orange-600 outline-none';
+  const labelClass = 'block text-xs font-bold text-zinc-400 mb-2 uppercase tracking-widest';
 
   return (
     <div className="min-h-screen bg-black flex flex-col items-center justify-center p-4 relative">
@@ -78,15 +115,18 @@ const BookingForm: React.FC<BookingFormProps> = ({ business, onBackToAdmin, onBo
         <div className="bg-zinc-900 border-b border-zinc-800 p-8 flex justify-between items-start">
             <div>
                 <h1 className="text-3xl font-bold text-white uppercase tracking-wider">{business.name}</h1>
-                <p className="text-zinc-500 mt-1 uppercase text-xs tracking-widest">Appointment Scheduling System</p>
+                <p className="text-zinc-500 mt-1 uppercase text-xs tracking-widest">Book an appointment</p>
             </div>
-             <button onClick={onBackToAdmin} className="text-zinc-600 hover:text-white text-xs uppercase tracking-widest font-bold">
-                Owner Login
-            </button>
+            {onExit && (
+              <button onClick={onExit} className="text-zinc-400 hover:text-white text-xs uppercase tracking-widest font-bold">
+                Back to Halo
+              </button>
+            )}
         </div>
 
         {/* Content */}
         <div className="p-8">
+            {error && <p role="alert" className="mb-6 p-4 bg-red-950 border border-red-800 text-red-200 text-sm">{error}</p>}
             {step === 1 && (
                 <div className="animate-fade-in">
                     <div className="flex items-center gap-4 mb-8">
@@ -99,14 +139,10 @@ const BookingForm: React.FC<BookingFormProps> = ({ business, onBackToAdmin, onBo
                             <button
                                 key={service.id}
                                 onClick={() => { 
-                                  setSelectedService(service); 
-                                  // Reset multiple clients when selecting a new service
-                                  if (service.pricePerPerson) {
-                                    setMultipleClients([{ name: '', email: '', phone: '' }]);
-                                  } else {
-                                    setClientInfo({ name: '', email: '', phone: '' });
-                                  }
-                                  setStep(2); 
+                                  setSelectedService(service);
+                                  setSelectedTime('');
+                                  setPeople([people[0]]);
+                                  goTo(2);
                                 }}
                                 className="w-full text-left p-6 border border-zinc-800 bg-zinc-900 hover:border-orange-600 hover:bg-zinc-800 transition-all group relative overflow-hidden"
                             >
@@ -124,7 +160,7 @@ const BookingForm: React.FC<BookingFormProps> = ({ business, onBackToAdmin, onBo
 
             {step === 2 && (
                 <div className="animate-fade-in">
-                    <button onClick={() => setStep(1)} className="text-xs text-zinc-500 hover:text-white mb-8 flex items-center gap-2 uppercase tracking-widest font-bold">
+                    <button onClick={() => goTo(1)} className="text-xs text-zinc-500 hover:text-white mb-8 flex items-center gap-2 uppercase tracking-widest font-bold">
                         <ArrowLeft className="w-4 h-4" /> Back
                     </button>
                     
@@ -135,20 +171,27 @@ const BookingForm: React.FC<BookingFormProps> = ({ business, onBackToAdmin, onBo
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-8">
                          <div>
-                            <label className="block text-xs font-bold text-zinc-500 mb-2 uppercase tracking-widest">Select Date</label>
-                            <input 
-                                type="date" 
+                            <label htmlFor="date" className={labelClass}>Select Date</label>
+                            <input
+                                id="date"
+                                type="date"
+                                min={business.today}
+                                max={lastBookableDay(business.today)}
+                                value={selectedDate}
                                 className="w-full p-4 bg-zinc-900 border border-zinc-700 text-white focus:border-orange-600 outline-none appearance-none uppercase font-mono"
-                                onChange={(e) => setSelectedDate(e.target.value)}
+                                onChange={(e) => { setError(''); setSelectedTime(''); setSelectedDate(e.target.value); }}
                             />
                         </div>
                         {selectedDate && (
                             <div>
-                                <label className="block text-xs font-bold text-zinc-500 mb-2 uppercase tracking-widest">Select Slot</label>
+                                <p className={labelClass}>Select Time</p>
+                                {!slots && <p role="status" className="text-zinc-400 text-sm">Checking times...</p>}
+                                {slots?.length === 0 && <p role="status" className="text-zinc-400 text-sm">No times left on this day. Please try another date.</p>}
                                 <div className="grid grid-cols-2 gap-2">
-                                    {timeSlots.map(time => (
+                                    {slots?.map(time => (
                                         <button
                                             key={time}
+                                            aria-pressed={selectedTime === time}
                                             onClick={() => setSelectedTime(time)}
                                             className={`p-3 text-sm font-bold font-mono transition-colors border ${
                                                 selectedTime === time 
@@ -166,7 +209,7 @@ const BookingForm: React.FC<BookingFormProps> = ({ business, onBackToAdmin, onBo
 
                     <button 
                         disabled={!selectedDate || !selectedTime}
-                        onClick={() => setStep(3)}
+                        onClick={() => goTo(3)}
                         className="w-full bg-white text-black py-4 font-bold hover:bg-zinc-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed uppercase tracking-widest flex items-center justify-center gap-2"
                     >
                         Next Step <ArrowRight className="w-4 h-4"/>
@@ -175,8 +218,8 @@ const BookingForm: React.FC<BookingFormProps> = ({ business, onBackToAdmin, onBo
             )}
 
             {step === 3 && (
-                <div className="animate-fade-in">
-                    <button onClick={() => setStep(2)} className="text-xs text-zinc-500 hover:text-white mb-8 flex items-center gap-2 uppercase tracking-widest font-bold">
+                <form onSubmit={handleBook} className="animate-fade-in">
+                    <button type="button" onClick={() => goTo(2)} className="text-xs text-zinc-500 hover:text-white mb-8 flex items-center gap-2 uppercase tracking-widest font-bold">
                         <ArrowLeft className="w-4 h-4" /> Back
                     </button>
 
@@ -185,120 +228,47 @@ const BookingForm: React.FC<BookingFormProps> = ({ business, onBackToAdmin, onBo
                          <h2 className="text-xl font-bold text-white uppercase tracking-wide">Finalize</h2>
                     </div>
                     
-                    {selectedService?.pricePerPerson ? (
-                      // Multi-client form
-                      <div className="space-y-6 mb-8">
-                        <div className="bg-orange-600/10 border border-orange-600/30 p-4 mb-4">
-                          <p className="text-sm text-orange-500 uppercase tracking-wider font-bold mb-1">Multi-Client Service</p>
-                          <p className="text-xs text-zinc-400">${selectedService.price} per person. Add multiple clients for this appointment.</p>
-                        </div>
-                        {multipleClients.map((client, index) => (
-                          <div key={index} className="border border-zinc-800 p-4 bg-zinc-900/50">
-                            <div className="flex justify-between items-center mb-4">
-                              <h4 className="text-sm font-bold text-white uppercase tracking-wider">Client {index + 1}</h4>
-                              {multipleClients.length > 1 && (
-                                <button
-                                  type="button"
-                                  onClick={() => setMultipleClients(multipleClients.filter((_, i) => i !== index))}
-                                  className="text-xs text-red-500 hover:text-red-400 uppercase tracking-wider"
-                                >
-                                  Remove
-                                </button>
-                              )}
-                            </div>
+                    <div className="space-y-6 mb-8">
+                        {people.map((person, index) => (
+                          <fieldset key={index} className={people.length > 1 ? 'border border-zinc-800 p-4 bg-zinc-900/50' : ''}>
+                            {people.length > 1 && (
+                              <div className="flex justify-between items-center mb-4">
+                                <legend className="text-sm font-bold text-white uppercase tracking-wider">Person {index + 1}</legend>
+                                {index > 0 && (
+                                  <button type="button" onClick={() => setPeople(people.filter((_, i) => i !== index))} className="text-xs text-red-400 hover:text-red-300 uppercase tracking-wider">
+                                    Remove
+                                  </button>
+                                )}
+                              </div>
+                            )}
                             <div className="space-y-4">
                               <div>
-                                <label className="block text-xs font-bold text-zinc-500 mb-2 uppercase tracking-widest">Full Name</label>
-                                <input 
-                                  type="text"
-                                  className="w-full p-4 bg-zinc-900 border border-zinc-700 text-white focus:border-orange-600 outline-none"
-                                  placeholder="JANE DOE"
-                                  value={client.name}
-                                  onChange={e => {
-                                    const updated = [...multipleClients];
-                                    updated[index] = { ...updated[index], name: e.target.value };
-                                    setMultipleClients(updated);
-                                  }}
-                                />
+                                <label htmlFor={`name-${index}`} className={labelClass}>Full Name</label>
+                                <input id={`name-${index}`} type="text" autoComplete={index ? 'off' : 'name'} required maxLength={100} className={inputClass} value={person.name} onChange={e => updatePerson(index, { name: e.target.value })} />
                               </div>
                               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div>
-                                  <label className="block text-xs font-bold text-zinc-500 mb-2 uppercase tracking-widest">Email</label>
-                                  <input 
-                                    type="email"
-                                    className="w-full p-4 bg-zinc-900 border border-zinc-700 text-white focus:border-orange-600 outline-none"
-                                    placeholder="JANE@EXAMPLE.COM"
-                                    value={client.email}
-                                    onChange={e => {
-                                      const updated = [...multipleClients];
-                                      updated[index] = { ...updated[index], email: e.target.value };
-                                      setMultipleClients(updated);
-                                    }}
-                                  />
+                                  <label htmlFor={`email-${index}`} className={labelClass}>Email{index > 0 && ' (optional)'}</label>
+                                  <input id={`email-${index}`} type="email" autoComplete={index ? 'off' : 'email'} required={index === 0} maxLength={254} className={inputClass} value={person.email} onChange={e => updatePerson(index, { email: e.target.value })} />
                                 </div>
                                 <div>
-                                  <label className="block text-xs font-bold text-zinc-500 mb-2 uppercase tracking-widest">Phone</label>
-                                  <input 
-                                    type="tel"
-                                    className="w-full p-4 bg-zinc-900 border border-zinc-700 text-white focus:border-orange-600 outline-none font-mono"
-                                    placeholder="555-0123"
-                                    value={client.phone}
-                                    onChange={e => {
-                                      const updated = [...multipleClients];
-                                      updated[index] = { ...updated[index], phone: e.target.value };
-                                      setMultipleClients(updated);
-                                    }}
-                                  />
+                                  <label htmlFor={`phone-${index}`} className={labelClass}>Phone (optional)</label>
+                                  <input id={`phone-${index}`} type="tel" autoComplete={index ? 'off' : 'tel'} maxLength={40} className={inputClass} value={person.phone} onChange={e => updatePerson(index, { phone: e.target.value })} />
                                 </div>
                               </div>
                             </div>
-                          </div>
+                          </fieldset>
                         ))}
-                        <button
-                          type="button"
-                          onClick={() => setMultipleClients([...multipleClients, { name: '', email: '', phone: '' }])}
-                          className="w-full py-3 border-2 border-dashed border-zinc-700 text-zinc-400 hover:border-orange-600 hover:text-orange-600 transition-colors uppercase tracking-widest text-xs font-bold"
-                        >
-                          + Add Another Client
-                        </button>
-                      </div>
-                    ) : (
-                      // Single client form
-                      <div className="space-y-6 mb-8">
-                        <div>
-                            <label className="block text-xs font-bold text-zinc-500 mb-2 uppercase tracking-widest">Full Name</label>
-                            <input 
-                                type="text"
-                                className="w-full p-4 bg-zinc-900 border border-zinc-700 text-white focus:border-orange-600 outline-none"
-                                placeholder="JANE DOE"
-                                value={clientInfo.name}
-                                onChange={e => setClientInfo({...clientInfo, name: e.target.value})}
-                            />
-                        </div>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                            <div>
-                                <label className="block text-xs font-bold text-zinc-500 mb-2 uppercase tracking-widest">Email</label>
-                                <input 
-                                    type="email"
-                                    className="w-full p-4 bg-zinc-900 border border-zinc-700 text-white focus:border-orange-600 outline-none"
-                                    placeholder="JANE@EXAMPLE.COM"
-                                    value={clientInfo.email}
-                                    onChange={e => setClientInfo({...clientInfo, email: e.target.value})}
-                                />
-                            </div>
-                             <div>
-                                <label className="block text-xs font-bold text-zinc-500 mb-2 uppercase tracking-widest">Phone</label>
-                                 <input 
-                                    type="tel"
-                                    className="w-full p-4 bg-zinc-900 border border-zinc-700 text-white focus:border-orange-600 outline-none font-mono"
-                                    placeholder="555-0123"
-                                    value={clientInfo.phone}
-                                    onChange={e => setClientInfo({...clientInfo, phone: e.target.value})}
-                                />
-                            </div>
-                        </div>
+                        {selectedService?.pricePerPerson && (
+                          <button
+                            type="button"
+                            onClick={() => setPeople([...people, NOBODY])}
+                            className="w-full py-3 border-2 border-dashed border-zinc-700 text-zinc-400 hover:border-orange-600 hover:text-orange-600 transition-colors uppercase tracking-widest text-xs font-bold"
+                          >
+                            + Add another person
+                          </button>
+                        )}
                     </div>
-                    )}
 
                     <div className="bg-zinc-900 border border-zinc-800 p-6 mb-8">
                         <h3 className="font-bold text-white uppercase tracking-wider mb-4 border-b border-zinc-800 pb-2">Booking Summary</h3>
@@ -309,7 +279,7 @@ const BookingForm: React.FC<BookingFormProps> = ({ business, onBackToAdmin, onBo
                              </div>
                              <div className="flex justify-between">
                                 <span className="text-zinc-500 text-sm">Date</span>
-                                <span className="text-white font-mono">{selectedDate}</span>
+                                <span className="text-white">{longDate(selectedDate)}</span>
                              </div>
                              <div className="flex justify-between">
                                 <span className="text-zinc-500 text-sm">Time</span>
@@ -318,22 +288,21 @@ const BookingForm: React.FC<BookingFormProps> = ({ business, onBackToAdmin, onBo
                              <div className="flex justify-between pt-4 border-t border-zinc-800 mt-2">
                                 <span className="text-white font-bold uppercase">Total</span>
                                 <span className="text-orange-500 font-mono font-bold">
-                                  ${selectedService?.pricePerPerson 
-                                    ? (selectedService.price * (selectedService.pricePerPerson ? multipleClients.length : 1)).toFixed(2)
-                                    : selectedService?.price}
-                                  {selectedService?.pricePerPerson && ` (${multipleClients.length} × $${selectedService.price})`}
+                                  ${total.toFixed(2)}
+                                  {people.length > 1 && ` (${people.length} × $${selectedService?.price})`}
                                 </span>
                              </div>
                         </div>
                     </div>
 
                     <button 
-                        onClick={handleBook}
+                        type="submit"
+                        disabled={isBooking}
                         className="w-full bg-orange-600 text-black py-4 font-bold hover:bg-orange-500 transition-colors shadow-[0_0_20px_rgba(234,88,12,0.3)] uppercase tracking-widest"
                     >
-                        Confirm Booking
+                        {isBooking ? 'Booking...' : 'Confirm Booking'}
                     </button>
-                </div>
+                </form>
             )}
 
             {step === 4 && (
@@ -342,14 +311,11 @@ const BookingForm: React.FC<BookingFormProps> = ({ business, onBackToAdmin, onBo
                         <CheckCircle className="w-10 h-10 text-orange-600" />
                     </div>
                     <h2 className="text-3xl font-bold text-white uppercase tracking-wider mb-4">Confirmed</h2>
-                    <p className="text-zinc-400 mb-8 max-w-xs mx-auto">
-                        {selectedService?.pricePerPerson && multipleClients.length > 1 
-                          ? `Confirmation sent to ${multipleClients.length} clients.`
-                          : `Confirmation sent to ${clientInfo.email || multipleClients[0]?.email || 'client'}.`}
-                    </p>
-                    <p className="text-sm font-mono text-zinc-500 mb-10">{selectedDate} / {formatTime(selectedTime)}</p>
-                    
-                    <button onClick={() => setStep(1)} className="text-white font-bold uppercase tracking-widest text-xs hover:text-orange-600 border-b border-white hover:border-orange-600 pb-1 transition-all">
+                    <p className="text-zinc-300 mb-2">{selectedService?.name} at {business.name}</p>
+                    <p className="text-white font-bold mb-8">{selectedDate && longDate(selectedDate)}, {formatTime(selectedTime)}</p>
+                    <p className="text-sm text-zinc-400 mb-10">You're on the calendar. Save this page or take a screenshot to remember the time.</p>
+
+                    <button onClick={startAgain} className="text-white font-bold uppercase tracking-widest text-xs hover:text-orange-600 border-b border-white hover:border-orange-600 pb-1 transition-all">
                         Book Another
                     </button>
                 </div>

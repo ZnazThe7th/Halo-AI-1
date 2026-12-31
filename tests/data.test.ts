@@ -26,6 +26,14 @@ test('saving returns the revision needed for the next save', async () => {
   expect((await save(cookie, first.body.revision, account({ clients: [client('x')] }))).status).toBe(200);
 });
 
+test('checking for changes is cheap when there are none', async () => {
+  const { cookie } = await halo.signup();
+  const { revision } = await load(cookie);
+  expect((await halo.call('GET', `/api/load?after=${revision}`, { cookie })).status).toBe(204);
+  await save(cookie, revision, account());
+  expect(await halo.call('GET', `/api/load?after=${revision}`, { cookie })).toMatchObject({ status: 200, body: { revision: revision + 1 } });
+});
+
 test('an old copy of the app that sends no revision cannot overwrite data', async () => {
   const { cookie } = await halo.signup();
   expect((await save(cookie, undefined, account())).status).toBe(428);

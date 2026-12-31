@@ -1,110 +1,47 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { getCurrentUser, logout as apiLogout } from './apiService';
 
-type AuthState = {
+/** The session itself is a cookie that scripts can't read. This only remembers whose device it is. */
+const LAST_EMAIL = 'halo_last_email';
+
+interface AuthState {
   loading: boolean;
-  accessToken: string | null;
+  email: string | null;
   isAuthenticated: boolean;
-  login: (accessToken: string) => void;
-  logout: () => void;
-};
+  /** Call after the server has signed someone in. */
+  signedIn: (email: string) => void;
+  /** Call when the server says the session has ended. */
+  sessionEnded: () => void;
+  logout: () => Promise<void>;
+}
 
 const AuthContext = createContext<AuthState | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
-  const [accessToken, setAccessToken] = useState<string | null>(null);
+  const [email, setEmail] = useState<string | null>(null);
 
-  // Restore auth state from localStorage on mount
-  // Also check if we have a valid backend session
+  const signedIn = useCallback((address: string) => { localStorage.setItem(LAST_EMAIL, address); setEmail(address); }, []);
+  const sessionEnded = useCallback(() => { localStorage.removeItem(LAST_EMAIL); setEmail(null); }, []);
+  const logout = useCallback(async () => { await apiLogout(); sessionEnded(); }, [sessionEnded]);
+
   useEffect(() => {
-    const checkAuth = async () => {
-      try {
-        // First, check localStorage for existing token
-        const saved = localStorage.getItem('google_access_token');
-        if (saved) {
-          setAccessToken(saved);
-        }
+    localStorage.removeItem('google_access_token'); // Left by earlier versions
+    void getCurrentUser().then((r) => {
+      if (r.data?.email) signedIn(r.data.email);
+      else if (r.status === 401) sessionEnded();
+      // The server can't be reached, so open the copy on this device. Nothing is sent without a real session.
+      else setEmail(localStorage.getItem(LAST_EMAIL));
+      setLoading(false);
+    });
+  }, [signedIn, sessionEnded]);
 
-        // Also check if we have a valid backend session (for cross-device sync)
-        try {
-          const { getCurrentUser } = await import('./apiService');
-          const userResult = await getCurrentUser();
-          if (userResult.data && userResult.data.email) {
-            // We have a valid backend session - use email as token identifier
-            const emailToken = `email_${btoa(userResult.data.email)}_${Date.now()}`;
-            if (!saved) {
-              // Only set if we don't have a saved token (to preserve Google tokens)
-              setAccessToken(emailToken);
-              localStorage.setItem('google_access_token', emailToken);
-            }
-          }
-        } catch (e) {
-          // Backend check failed - that's okay, we'll use localStorage token
-          console.debug('Backend session check failed (this is normal if backend is unavailable)');
-        }
-      } catch (error) {
-        console.error('Error reading auth state:', error);
-      } finally {
-        // Always set loading to false, even if there's an error
-        setLoading(false);
-      }
-    };
-
-    checkAuth();
-  }, []);
-
-  const login = (token: string) => {
-    localStorage.setItem('google_access_token', token);
-    setAccessToken(token);
-  };
-
-  const logout = async () => {
-    // Clear backend session if available
-    try {
-      const { logout: apiLogout } = await import('./apiService');
-      await apiLogout();
-    } catch (e) {
-      // Ignore errors - might not have backend
-    }
-    localStorage.removeItem('google_access_token');
-    setAccessToken(null);
-  };
-
-  const isAuthenticated = !!accessToken;
-
-  return (
-    <AuthContext.Provider value={{ loading, accessToken, isAuthenticated, login, logout }}>
-      {children}
-    </AuthContext.Provider>
-  );
+  const value = useMemo(() => ({ loading, email, isAuthenticated: !!email, signedIn, sessionEnded, logout }), [loading, email, signedIn, sessionEnded, logout]);
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error('useAuth must be used inside AuthProvider');
   return ctx;
-}
-
-// Helper function to extract email from auth token
-export function getUserEmailFromToken(token: string | null): string | null {
-  if (!token) return null;
-  
-  // If it's an email-based token (format: email_<base64>_<timestamp>)
-  if (token.startsWith('email_')) {
-    try {
-      const parts = token.split('_');
-      if (parts.length >= 2) {
-        const decoded = atob(parts[1]);
-        if (decoded.includes('@')) {
-          return decoded;
-        }
-      }
-    } catch (e) {
-      // Ignore decode errors
-    }
-  }
-  
-  // For Google tokens, we'd need to decode the JWT or fetch user info
-  // For now, return null and we'll get email from business profile
-  return null;
 }

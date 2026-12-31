@@ -3,6 +3,8 @@ import React, { useState, useEffect } from 'react';
 import { Appointment, AppointmentStatus, BusinessProfile, RecurrenceRule, EventType } from '../types';
 import { ChevronLeft, ChevronRight, Filter, Calendar as CalendarIcon, Clock, X, Edit3, User, Repeat, Save, Globe, Plus, CheckCircle, Ban, Lock, List, Grid, XCircle, Video, Briefcase, ClipboardList, FileText } from 'lucide-react';
 import { formatTime, toLocalDateStr } from '../constants';
+import { appointmentPrice } from '../shared/money';
+import { appointmentsOn, durationOf } from '../shared/scheduling';
 
 interface CalendarViewProps {
   appointments: Appointment[];
@@ -112,157 +114,18 @@ const CalendarView: React.FC<CalendarViewProps> = ({ appointments, business, onU
       return dates;
   };
 
-  /**
-   * Checks if an appointment occurs on a specific BASE date (UTC), handling recurrence.
-   */
-  // Parse YYYY-MM-DD as LOCAL time (noon to avoid DST edge cases).
-  // new Date('YYYY-MM-DD') parses as UTC, which shifts getDay() in local time.
+  // Noon avoids daylight-saving edges
   const parseLocalDate = (dateStr: string): Date => new Date(dateStr + 'T12:00:00');
 
-  const isOccurrence = (appt: Appointment, targetDateStr: string): boolean => {
-    // 1. Exact match (Base case)
-    if (appt.date === targetDateStr) return true;
-
-    // 2. No recurrence? No match.
-    if (!appt.recurrence) return false;
-
-    // 3. Check recurrence range — use local time parsing
-    const apptDate = parseLocalDate(appt.date);
-    const targetDate = parseLocalDate(targetDateStr);
-    
-    // If target is before start date
-    if (targetDate < apptDate) return false;
-    
-    // If target is after end date (if exists)
-    if (appt.recurrence.endDate && targetDate > parseLocalDate(appt.recurrence.endDate)) return false;
-
-    // 4. Check Interval logic
-    const diffTime = Math.abs(targetDate.getTime() - apptDate.getTime());
-    const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24));
-
-    if (appt.recurrence.frequency === 'WEEKLY') {
-        // Multi-day recurrence: check if target day of week is in selected days
-        if (appt.recurrence.daysOfWeek && appt.recurrence.daysOfWeek.length > 0) {
-            const targetDayOfWeek = targetDate.getDay();
-            if (!appt.recurrence.daysOfWeek.includes(targetDayOfWeek)) return false;
-            
-            // Check week interval: calculate how many weeks apart
-            const getWeekStart = (d: Date) => {
-                const date = new Date(d);
-                date.setDate(date.getDate() - date.getDay()); // Sunday start
-                date.setHours(12, 0, 0, 0);
-                return date;
-            };
-            const apptWeekStart = getWeekStart(apptDate);
-            const targetWeekStart = getWeekStart(targetDate);
-            const weeksDiff = Math.round((targetWeekStart.getTime() - apptWeekStart.getTime()) / (7 * 24 * 60 * 60 * 1000));
-            return weeksDiff >= 0 && weeksDiff % appt.recurrence.interval === 0;
-        }
-        
-        // Legacy: simple weekly (same day of week)
-        if (diffDays % 7 !== 0) return false;
-        const weeksPassed = diffDays / 7;
-        return weeksPassed % appt.recurrence.interval === 0;
-    }
-
-    if (appt.recurrence.frequency === 'MONTHLY') {
-        if (targetDate.getDate() !== apptDate.getDate()) return false;
-        const monthDiff = (targetDate.getFullYear() - apptDate.getFullYear()) * 12 + (targetDate.getMonth() - apptDate.getMonth());
-        return monthDiff % appt.recurrence.interval === 0;
-    }
-
-    return false;
-  };
-
-  const getAppointmentsForDate = (date: Date) => {
-    const targetDateStr = getDateString(date);
-
-    // Only check the target date (local time).
-    // Previous ±1-day UTC hack removed — getDateString now uses local time.
-    const candidates = [targetDateStr];
-
-    const dayAppointments: (Appointment & { displayTime: string; _sortTime: string; _duration: number })[] = [];
-    const seenIds = new Set<string>();
-
-    // Collect IDs of non-recurring appointments on this date (completed/cancelled instances)
-    // These override the recurring parent for this specific date
-    const overriddenDates = new Map<string, Set<string>>(); // parentTime -> Set of dates with overrides
-    appointments.forEach(appt => {
-        // An appointment that was created from a recurring parent has an id ending with _completed or _cancelled
-        // and has no recurrence rule but shares the same time/service
-        if (!appt.recurrence && (appt.id.endsWith('_completed') || appt.id.endsWith('_cancelled'))) {
-            const key = `${appt.time}_${appt.serviceId}_${appt.clientName}`;
-            if (!overriddenDates.has(key)) overriddenDates.set(key, new Set());
-            overriddenDates.get(key)!.add(appt.date);
-        }
-    });
-
-    appointments.forEach(appt => {
-        if (statusFilter !== 'ALL' && appt.status !== statusFilter) return;
-
-        candidates.forEach(baseDateStr => {
-             if (isOccurrence(appt, baseDateStr)) {
-                 if (baseDateStr === targetDateStr) {
-                     // If this is a recurring appointment, check if there's already a completed/cancelled 
-                     // instance for this specific date (don't show recurring parent if so)
-                     if (appt.recurrence) {
-                         const key = `${appt.time}_${appt.serviceId}_${appt.clientName}`;
-                         const overrides = overriddenDates.get(key);
-                         if (overrides && overrides.has(targetDateStr)) {
-                             return; // Skip: this recurring date has been overridden by a completed/cancelled instance
-                         }
-                     }
-
-                     if (!seenIds.has(appt.id)) {
-                         const service = business.services.find(s => s.id === appt.serviceId);
-                         // Events without a real service get a default 30-min duration
-                         const isEvent = appt.eventType && appt.eventType !== 'APPOINTMENT';
-                         const duration = service ? service.durationMin : (isEvent ? 30 : 60);
-
-                         // For recurring appointments shown on a different date, 
-                         // set the date to the target date so completing works correctly
-                         const displayAppt = appt.recurrence && appt.date !== targetDateStr 
-                             ? { ...appt, date: targetDateStr }
-                             : appt;
-
-                         dayAppointments.push({ 
-                             ...displayAppt, 
-                             displayTime: formatTime(appt.time), 
-                             _sortTime: appt.time,
-                             _duration: duration
-                         });
-                         seenIds.add(appt.id);
-                     }
-                 }
-             }
-        });
-    });
-    
-    return dayAppointments.sort((a, b) => a._sortTime.localeCompare(b._sortTime));
-  };
+  const getAppointmentsForDate = (date: Date) =>
+    appointmentsOn(appointments, getDateString(date))
+      .filter(appt => statusFilter === 'ALL' || appt.status === statusFilter)
+      .map(appt => ({ ...appt, displayTime: formatTime(appt.time), _duration: durationOf(appt, business.services) }));
 
   const getServiceName = (serviceId: string) => {
       return business.services.find(s => s.id === serviceId)?.name || 'Unknown Service';
   };
 
-  const getServicePrice = (serviceId: string, appointment?: Appointment) => {
-      const service = business.services.find(s => s.id === serviceId);
-      if (!service) return 0;
-      
-      // If service is price per person, use numberOfPeople if available, otherwise use clientIds length
-      if (service.pricePerPerson) {
-        if (appointment?.numberOfPeople) {
-          return service.price * appointment.numberOfPeople;
-        } else if (appointment?.clientIds && appointment.clientIds.length > 1) {
-          return service.price * appointment.clientIds.length;
-        }
-        // Default to 1 if no number specified
-        return service.price;
-      }
-      
-      return service.price;
-  };
-  
   // Helper to check if selected service has price per person
   const getSelectedService = () => {
     return business.services.find(s => s.id === editForm.serviceId);
@@ -728,7 +591,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({ appointments, business, onU
                                             {appt.eventType === 'INTERVIEW' && <Briefcase className="inline w-2 h-2 sm:w-3 sm:h-3 mr-0.5 text-cyan-400" />}
                                             {appt.eventType === 'TASK' && <ClipboardList className="inline w-2 h-2 sm:w-3 sm:h-3 mr-0.5 text-amber-400" />}
                                             <span className="mr-0.5 opacity-75 hidden sm:inline">{appt.displayTime}</span>
-                                            <span className="sm:hidden">{appt._sortTime?.split(':')[0]}:{appt._sortTime?.split(':')[1]}</span>
+                                            <span className="sm:hidden">{appt.time?.split(':')[0]}:{appt.time?.split(':')[1]}</span>
                                             <span className="hidden sm:inline">
                                               {appt.eventType === 'TASK' ? ` ${appt.clientName || appt.notes || 'Task'}` :
                                               appt.clientNames && appt.clientNames.length > 1 
@@ -804,7 +667,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({ appointments, business, onU
 
                                    {/* Appointments */}
                                    {dayAppointments.map(appt => {
-                                       const [h, m] = appt._sortTime.split(':').map(Number);
+                                       const [h, m] = appt.time.split(':').map(Number);
                                        if (h < 6 || h > 22) return null; // Out of visible range
                                        
                                        // Calculate positions (6AM = 0, 10PM = end)
@@ -1006,7 +869,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({ appointments, business, onU
                                               })()}
                                             </div>
                                             <div className="text-right">
-                                              <p className="text-orange-500 font-mono font-bold">${getServicePrice(selectedAppointment.serviceId, selectedAppointment)}</p>
+                                              <p className="text-orange-500 font-mono font-bold">${appointmentPrice(selectedAppointment, business.services)}</p>
                                               {(() => {
                                                 const service = business.services.find(s => s.id === selectedAppointment.serviceId);
                                                 if (service?.pricePerPerson) {

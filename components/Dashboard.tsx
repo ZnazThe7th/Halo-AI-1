@@ -1,13 +1,16 @@
 
 import React, { useState, useMemo } from 'react';
-import { Appointment, BusinessProfile, AppointmentStatus, ClientRating } from '../types';
+import { Appointment, BonusEntry, BusinessProfile, AppointmentStatus, ClientRating } from '../types';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip as RechartsTooltip } from 'recharts';
 import { Calendar, Clock, DollarSign, MoreVertical, Star, ArrowRight, CheckCircle, TrendingUp, Trash2, Edit3, X, Save, Ban, XCircle, Video, Briefcase, ClipboardList } from 'lucide-react';
 import { formatTime, toLocalDateStr } from '../constants';
+import { earnings } from '../shared/money';
+import { appointmentsOn, durationOf, resolvedVisits } from '../shared/scheduling';
 
 interface DashboardProps {
   business: BusinessProfile;
   appointments: Appointment[];
+  bonusEntries: BonusEntry[];
   ratings: ClientRating[];
   onViewAllAppointments: () => void;
   onUpdateAppointment: (appt: Appointment) => void;
@@ -19,6 +22,7 @@ interface DashboardProps {
 const Dashboard: React.FC<DashboardProps> = ({ 
   business, 
   appointments,
+  bonusEntries,
   ratings,
   onViewAllAppointments, 
   onUpdateAppointment,
@@ -30,94 +34,11 @@ const Dashboard: React.FC<DashboardProps> = ({
     // Use local date string (not UTC) to avoid off-by-one in evening hours
     const today = toLocalDateStr();
 
-    // --- Recurrence helpers (must match CalendarView logic) ---
-    const parseLocalDate = (dateStr: string): Date => new Date(dateStr + 'T12:00:00');
-
-    const isOccurrenceOnDate = (appt: Appointment, targetDateStr: string): boolean => {
-        if (appt.date === targetDateStr) return true;
-        if (!appt.recurrence) return false;
-
-        const apptDate = parseLocalDate(appt.date);
-        const targetDate = parseLocalDate(targetDateStr);
-        if (targetDate < apptDate) return false;
-        if (appt.recurrence.endDate && targetDate > parseLocalDate(appt.recurrence.endDate)) return false;
-
-        const diffTime = Math.abs(targetDate.getTime() - apptDate.getTime());
-        const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24));
-
-        if (appt.recurrence.frequency === 'WEEKLY') {
-            if (appt.recurrence.daysOfWeek && appt.recurrence.daysOfWeek.length > 0) {
-                const targetDayOfWeek = targetDate.getDay();
-                if (!appt.recurrence.daysOfWeek.includes(targetDayOfWeek)) return false;
-                const getWeekStart = (d: Date) => {
-                    const date = new Date(d);
-                    date.setDate(date.getDate() - date.getDay());
-                    date.setHours(12, 0, 0, 0);
-                    return date;
-                };
-                const weeksDiff = Math.round(
-                    (getWeekStart(targetDate).getTime() - getWeekStart(apptDate).getTime()) / (7 * 24 * 60 * 60 * 1000)
-                );
-                return weeksDiff >= 0 && weeksDiff % appt.recurrence.interval === 0;
-            }
-            if (diffDays % 7 !== 0) return false;
-            return (diffDays / 7) % appt.recurrence.interval === 0;
-        }
-        if (appt.recurrence.frequency === 'MONTHLY') {
-            if (targetDate.getDate() !== apptDate.getDate()) return false;
-            const monthDiff = (targetDate.getFullYear() - apptDate.getFullYear()) * 12 +
-                              (targetDate.getMonth() - apptDate.getMonth());
-            return monthDiff % appt.recurrence.interval === 0;
-        }
-        return false;
-    };
-
-    // Build a set of overridden date+time+service+client keys from completed/cancelled instances
-    // so we can filter out recurring parents that have been individually resolved
-    const overriddenKeys = useMemo(() => {
-        const keys = new Set<string>();
-        appointments.forEach(appt => {
-            if (!appt.recurrence && (appt.id.endsWith('_completed') || appt.id.endsWith('_cancelled'))) {
-                keys.add(`${appt.date}_${appt.time}_${appt.serviceId}_${appt.clientName}`);
-            }
-        });
-        return keys;
-    }, [appointments]);
-
-    // Check if a recurring parent should be hidden on a given date
-    const isOverriddenRecurringOnDate = (appt: Appointment, dateStr: string): boolean => {
-        if (!appt.recurrence) return false;
-        return overriddenKeys.has(`${dateStr}_${appt.time}_${appt.serviceId}_${appt.clientName}`);
-    };
-
-    // Legacy helper for non-date-specific checks (past/upcoming)
-    const isOverriddenRecurring = (appt: Appointment): boolean => {
-        if (!appt.recurrence) return false;
-        return overriddenKeys.has(`${appt.date}_${appt.time}_${appt.serviceId}_${appt.clientName}`);
-    };
-
-    // Today's appointments: include recurring ones that occur today
-    const todayAppointments = useMemo(() => {
-        const result: Appointment[] = [];
-        const seenIds = new Set<string>();
-
-        appointments.forEach(appt => {
-            if (seenIds.has(appt.id)) return;
-            if (isOccurrenceOnDate(appt, today) && !isOverriddenRecurringOnDate(appt, today)) {
-                seenIds.add(appt.id);
-                // Normalize date to today for recurring appointments shown on today
-                const displayAppt = appt.recurrence && appt.date !== today
-                    ? { ...appt, date: today }
-                    : appt;
-                result.push(displayAppt);
-            }
-        });
-
-        return result.sort((a, b) => a.time.localeCompare(b.time));
-    }, [appointments, today, overriddenKeys]);
+    const isResolved = useMemo(() => resolvedVisits(appointments), [appointments]);
+    const todayAppointments = useMemo(() => appointmentsOn(appointments, today), [appointments, today]);
 
     const upcomingAppointments = appointments
-        .filter(a => a.date > today && !isOverriddenRecurring(a))
+        .filter(a => a.date > today && !isResolved(a, a.date))
         .sort((a,b) => a.date.localeCompare(b.date));
     const pastAppointments = useMemo(() => {
         // "Past" = completed OR any appointment before today (excluding blocked)
@@ -125,7 +46,7 @@ const Dashboard: React.FC<DashboardProps> = ({
             .filter(a =>
                 a.status !== AppointmentStatus.BLOCKED &&
                 (a.status === AppointmentStatus.COMPLETED || a.date < today) &&
-                !isOverriddenRecurring(a)
+                !isResolved(a, a.date)
             )
             .sort((a, b) => {
                 // newest first
@@ -133,34 +54,12 @@ const Dashboard: React.FC<DashboardProps> = ({
                 if (dateCmp !== 0) return dateCmp;
                 return b.time.localeCompare(a.time);
             });
-    }, [appointments, today, overriddenKeys]);
+    }, [appointments, today, isResolved]);
     
-    // Helper function to calculate appointment price
-    const getAppointmentPrice = (appt: Appointment): number => {
-        const service = business.services.find(serv => serv.id === appt.serviceId);
-        if (!service) return 0;
-        
-        // If price per person, multiply by number of people
-        if (service.pricePerPerson) {
-            const numPeople = appt.numberOfPeople || (appt.clientIds?.length || appt.clientNames?.length || 1);
-            return service.price * numPeople;
-        }
-        
-        return service.price;
-    };
-
-    // Revenue Estimate (Completed appointments only)
-    const completedAppts = appointments.filter(a => a.status === AppointmentStatus.COMPLETED);
-    const revenueEst = completedAppts.reduce((sum, appt) => {
-        return sum + getAppointmentPrice(appt);
-    }, 0);
-
-    // Today's Revenue
-    const todayRevenue = todayAppointments
-        .filter(a => a.status === AppointmentStatus.COMPLETED)
-        .reduce((sum, appt) => {
-            return sum + getAppointmentPrice(appt);
-        }, 0);
+    const money = useMemo(
+        () => earnings({ business, appointments, bonusEntries, expenses: [], today }),
+        [business, appointments, bonusEntries, today]
+    );
 
     // Calculate Average Ratings
     const calculateAverageRating = useMemo(() => {
@@ -173,7 +72,7 @@ const Dashboard: React.FC<DashboardProps> = ({
             return ratingDate >= thirtyDaysAgo;
         });
 
-        if (recentRatings.length === 0) return { business: 0, staff: 0, total: 0 };
+        if (recentRatings.length === 0) return { business: 0, staff: 0, total: 0, count: 0 };
 
         const businessRatings = recentRatings
             .filter(r => r.businessRating !== undefined)
@@ -223,8 +122,8 @@ const Dashboard: React.FC<DashboardProps> = ({
             const dayName = days[d.getDay()];
             
             // Count actual bookings for this day
-            const count = appointments.filter(a => 
-                a.date === dateStr && a.status !== AppointmentStatus.CANCELLED && a.status !== AppointmentStatus.BLOCKED
+            const count = appointmentsOn(appointments, dateStr).filter(a => 
+                a.status !== AppointmentStatus.CANCELLED && a.status !== AppointmentStatus.BLOCKED
             ).length;
             
             data.push({ name: dayName, bookings: count });
@@ -253,8 +152,7 @@ const Dashboard: React.FC<DashboardProps> = ({
             const curr = sorted[i];
             const next = sorted[i+1];
             
-            const service = business.services.find(s => s.id === curr.serviceId);
-            const duration = service?.durationMin || 60;
+            const duration = durationOf(curr, business.services);
             
             const [h, m] = curr.time.split(':').map(Number);
             const currEndTime = new Date(2000, 0, 1, h, m + duration);
@@ -271,8 +169,7 @@ const Dashboard: React.FC<DashboardProps> = ({
         
         // Check Evening Gap
         const last = sorted[sorted.length - 1];
-        const lastService = business.services.find(s => s.id === last.serviceId);
-        const lastDuration = lastService?.durationMin || 60;
+        const lastDuration = durationOf(last, business.services);
         const [lh, lm] = last.time.split(':').map(Number);
         const lastEndTime = new Date(2000, 0, 1, lh, lm + lastDuration);
         
@@ -409,7 +306,7 @@ const Dashboard: React.FC<DashboardProps> = ({
                         <TrendingUp className="w-5 h-5 text-blue-500" />
                     </div>
                     <div>
-                         <p className="text-3xl sm:text-4xl font-bold text-zinc-900 dark:text-white mb-1 transition-colors">${todayRevenue}</p>
+                         <p className="text-3xl sm:text-4xl font-bold text-zinc-900 dark:text-white mb-1 transition-colors">${money.today}</p>
                          <p className="text-sm text-zinc-500">Earned today</p>
                     </div>
                 </div>
@@ -420,7 +317,7 @@ const Dashboard: React.FC<DashboardProps> = ({
                         <DollarSign className="w-5 h-5 text-emerald-500" />
                     </div>
                     <div>
-                         <p className="text-3xl sm:text-4xl font-bold text-zinc-900 dark:text-white mb-1 transition-colors">${revenueEst}</p>
+                         <p className="text-3xl sm:text-4xl font-bold text-zinc-900 dark:text-white mb-1 transition-colors">${money.gross}</p>
                          <p className="text-sm text-zinc-500">Total collected (All time)</p>
                     </div>
                 </div>
@@ -564,6 +461,8 @@ const Dashboard: React.FC<DashboardProps> = ({
                                     {/* Action Menu */}
                                     <div className="relative">
                                         <button 
+                                            aria-label={`Options for ${appt.clientName}`}
+                                            aria-expanded={activeMenuId === appt.id}
                                             onClick={(e) => { e.stopPropagation(); setActiveMenuId(activeMenuId === appt.id ? null : appt.id); }}
                                             className="text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors p-2"
                                         >

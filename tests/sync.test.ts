@@ -13,9 +13,10 @@ function server(initial = withClients('a')) {
     change(d: any) { s.data = d; s.revision++; },
   };
   s.api = {
-    async load() {
+    async load(after) {
       if (s.signedOut) return { kind: 'signed-out' };
       if (s.down || s.failLoad) return { kind: 'failed' };
+      if (after === s.revision) return { kind: 'unchanged' };
       return { kind: 'ok', revision: s.revision, data: structuredClone(s.data) };
     },
     async save(revision, data) {
@@ -143,4 +144,42 @@ test('an expired session is reported, not saved over', async () => {
   const { sync, statuses } = start(s);
   await sync.load();
   expect(statuses.at(-1)).toBe('signed-out');
+});
+
+test('without a connection the owner still sees the last schedule, and edits are sent later', async () => {
+  const s = server(); const first = start(s);
+  await first.sync.load();
+  first.sync.stop();
+
+  s.down = true;
+  const second = start(s, first.store);
+  await second.sync.load();
+  expect(names(second.seen.at(-1))).toEqual(['a']);
+  expect(second.statuses.at(-1)).toBe('offline');
+  second.sync.change(withClients('a', 'added-offline'));
+  await vi.advanceTimersByTimeAsync(1100);
+
+  s.down = false;
+  s.change(withClients('a', 'online-booking'));
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(names(s.data)).toEqual(['a', 'online-booking', 'added-offline']);
+});
+
+test('refresh clears the offline status once the connection is back', async () => {
+  const s = server(); const { sync, statuses } = start(s);
+  await sync.load();
+  s.down = true;
+  await sync.refresh();
+  expect(statuses.at(-1)).toBe('offline');
+  s.down = false;
+  await sync.refresh();
+  expect(statuses.at(-1)).toBe('saved');
+});
+
+test('signing out leaves nothing on the device', async () => {
+  const s = server(); const { sync, store } = start(s);
+  await sync.load();
+  expect(store.getItem('halo_copy_me')).toContain('"a"');
+  sync.forget();
+  expect(store.getItem('halo_copy_me')).toBeNull();
 });

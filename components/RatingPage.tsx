@@ -1,169 +1,88 @@
-/**
- * Public Rating Page
- * Accessible via email link: /rate/:appointmentId?token=...
- */
-import React, { useState, useEffect } from 'react';
-import { Appointment, ClientRating, Client, BusinessProfile } from '../types';
-import { AppointmentStatus } from '../types';
+/** What a customer sees after opening the link in their rating email: /rate/:token */
+import React, { useEffect, useState } from 'react';
+import { formatTime } from '../constants';
+import { getVisitToRate, submitRating, type VisitToRate } from '../services/apiService';
 
-interface RatingPageProps {
-  appointmentId: string;
-  token: string;
-  appointment?: Appointment;
-  client?: Client;
-  business?: BusinessProfile;
-  onSubmitRating: (rating: Omit<ClientRating, 'id'>) => void;
-}
+const Screen: React.FC<{ title: string; children?: React.ReactNode }> = ({ title, children }) => (
+  <main className="min-h-screen bg-black text-white flex items-center justify-center p-6 text-center">
+    <div role="status" className="max-w-md"><h1 className="text-2xl font-bold mb-4">{title}</h1>{children}</div>
+  </main>
+);
 
-const RatingPage: React.FC<RatingPageProps> = ({
-  appointmentId,
-  token,
-  appointment,
-  client,
-  business,
-  onSubmitRating
-}) => {
-  const [businessRating, setBusinessRating] = useState<number>(0);
-  const [staffRating, setStaffRating] = useState<number>(0);
-  const [selectedStaffId, setSelectedStaffId] = useState<string>('');
+const Stars: React.FC<{ name: string; value: number; onChange: (stars: number) => void; label: string }> = ({ name, value, onChange, label }) => (
+  <fieldset className="mb-6">
+    <legend className="block text-sm font-medium mb-2">{label}</legend>
+    <div className="flex">
+      {[1, 2, 3, 4, 5].map((star) => (
+        <label key={star} className="cursor-pointer">
+          <input type="radio" name={name} value={star} checked={value === star} onChange={() => onChange(star)} aria-label={star === 1 ? '1 star' : `${star} stars`} className="peer sr-only" />
+          <span aria-hidden="true" className={`flex w-12 h-12 items-center justify-center text-4xl peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-white ${star <= value ? 'text-orange-500' : 'text-zinc-500'}`}>★</span>
+        </label>
+      ))}
+    </div>
+  </fieldset>
+);
+
+const RatingPage: React.FC<{ token: string }> = ({ token }) => {
+  const [visit, setVisit] = useState<VisitToRate | null>(null);
+  const [loadError, setLoadError] = useState('');
+  const [businessRating, setBusinessRating] = useState(0);
+  const [staffRating, setStaffRating] = useState(0);
+  const [staffId, setStaffId] = useState('');
   const [comment, setComment] = useState('');
+  const [sending, setSending] = useState(false);
   const [submitted, setSubmitted] = useState(false);
-  const [error, setError] = useState<string>('');
+  const [error, setError] = useState('');
 
-  // Verify token
   useEffect(() => {
-    try {
-      const decoded = atob(token);
-      const [apptId, clientId] = decoded.split(':');
-      if (apptId !== appointmentId) {
-        setError('Invalid rating link. Please contact the business for a new link.');
-      }
-    } catch (e) {
-      setError('Invalid rating link format.');
-    }
-  }, [token, appointmentId]);
+    void getVisitToRate(token).then((r) => { if (r.data && !r.error) setVisit(r.data); else setLoadError(r.error!); });
+  }, [token]);
 
-  if (error) {
-    return (
-      <div className="min-h-screen bg-black text-white flex items-center justify-center p-4">
-        <div className="text-center">
-          <h1 className="text-2xl font-bold mb-4 text-orange-500">Error</h1>
-          <p className="text-zinc-400">{error}</p>
-        </div>
-      </div>
-    );
-  }
+  if (loadError) return <Screen title={loadError} />;
+  if (!visit) return <Screen title="Loading..." />;
+  if (submitted) return <Screen title="Thank you!"><p className="text-zinc-300">Your rating was sent to {visit.business}.</p></Screen>;
 
-  if (!appointment || !client || !business) {
-    return (
-      <div className="min-h-screen bg-black text-white flex items-center justify-center p-4">
-        <div className="text-center">
-          <h1 className="text-2xl font-bold mb-4">Loading...</h1>
-          <p className="text-zinc-400">Please wait while we load your rating form.</p>
-        </div>
-      </div>
-    );
-  }
-
-  if (appointment.status !== AppointmentStatus.COMPLETED) {
-    return (
-      <div className="min-h-screen bg-black text-white flex items-center justify-center p-4">
-        <div className="text-center">
-          <h1 className="text-2xl font-bold mb-4 text-orange-500">Appointment Not Completed</h1>
-          <p className="text-zinc-400">This appointment has not been marked as completed yet.</p>
-        </div>
-      </div>
-    );
-  }
-
-  if (submitted) {
-    return (
-      <div className="min-h-screen bg-black text-white flex items-center justify-center p-4">
-        <div className="text-center max-w-md">
-          <div className="text-6xl mb-4">✓</div>
-          <h1 className="text-3xl font-bold mb-4 text-orange-500">Thank You!</h1>
-          <p className="text-zinc-400 mb-6">
-            Your feedback has been submitted. We appreciate you taking the time to rate your experience at {business.name}.
-          </p>
-        </div>
-      </div>
-    );
-  }
-
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
-    if (businessRating === 0) {
-      setError('Please rate your overall experience.');
-      return;
-    }
-
-    const rating: Omit<ClientRating, 'id'> = {
-      appointmentId: appointment.id,
-      clientId: client.id,
-      businessRating,
-      staffRating: staffRating > 0 ? staffRating : undefined,
-      staffId: selectedStaffId || undefined,
-      comment: comment.trim() || undefined,
-    };
-
-    onSubmitRating(rating);
-    setSubmitted(true);
+    if (!businessRating) return setError('Choose from 1 to 5 stars.');
+    if (sending) return;
+    setSending(true);
+    setError('');
+    const withStaff = staffId && staffRating ? { staffId, staffRating } : {};
+    const r = await submitRating(token, { businessRating, ...withStaff, comment: comment.trim() || undefined });
+    setSending(false);
+    if (r.error) setError(r.error); else setSubmitted(true);
   };
 
-  const StarRating: React.FC<{ rating: number; onRate: (rating: number) => void; label: string }> = ({ rating, onRate, label }) => (
-    <div className="mb-6">
-      <label className="block text-sm font-medium mb-2">{label}</label>
-      <div className="flex gap-2">
-        {[1, 2, 3, 4, 5].map((star) => (
-          <button
-            key={star}
-            type="button"
-            onClick={() => onRate(star)}
-            className={`text-3xl transition-colors ${
-              star <= rating ? 'text-orange-500' : 'text-zinc-600'
-            } hover:text-orange-400`}
-          >
-            ★
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-
   return (
-    <div className="min-h-screen bg-black text-white p-4">
+    <main className="min-h-screen bg-black text-white p-4">
       <div className="max-w-2xl mx-auto py-8">
         <div className="bg-zinc-900 rounded-lg p-6 md:p-8 border border-zinc-800">
           <h1 className="text-3xl font-bold mb-2 text-orange-500">Rate Your Experience</h1>
           <p className="text-zinc-400 mb-6">
-            Thank you for visiting <strong>{business.name}</strong>!
+            Thank you for visiting <strong>{visit.business}</strong>!
           </p>
 
           <div className="mb-6 p-4 bg-zinc-800 rounded border border-zinc-700">
-            <p className="text-sm text-zinc-400 mb-2">Appointment Details:</p>
-            <p className="font-medium">{appointment.date}</p>
-            <p className="text-zinc-400">{appointment.time}</p>
+            <p className="font-medium">{visit.service}</p>
+            <p className="text-zinc-300">{new Date(`${visit.date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}, {formatTime(visit.time)}</p>
           </div>
 
           <form onSubmit={handleSubmit}>
-            <StarRating
-              rating={businessRating}
-              onRate={setBusinessRating}
-              label="Overall Experience *"
-            />
+            <Stars name="business" value={businessRating} onChange={setBusinessRating} label="Overall experience" />
 
-            {business.staff && business.staff.length > 0 && (
+            {visit.staff.length > 0 && (
               <>
                 <div className="mb-4">
-                  <label className="block text-sm font-medium mb-2">Staff Member (Optional)</label>
+                  <label htmlFor="staff" className="block text-sm font-medium mb-2">Who looked after you? (optional)</label>
                   <select
-                    value={selectedStaffId}
-                    onChange={(e) => setSelectedStaffId(e.target.value)}
+                    id="staff"
+                    value={staffId}
+                    onChange={(e) => { setStaffId(e.target.value); setStaffRating(0); }}
                     className="w-full bg-zinc-800 border border-zinc-700 rounded px-4 py-2 text-white"
                   >
                     <option value="">Select a staff member</option>
-                    {business.staff.map((staff) => (
+                    {visit.staff.map((staff) => (
                       <option key={staff.id} value={staff.id}>
                         {staff.name}
                       </option>
@@ -171,19 +90,15 @@ const RatingPage: React.FC<RatingPageProps> = ({
                   </select>
                 </div>
 
-                {selectedStaffId && (
-                  <StarRating
-                    rating={staffRating}
-                    onRate={setStaffRating}
-                    label="Staff Rating (Optional)"
-                  />
-                )}
+                {staffId && <Stars name="staff" value={staffRating} onChange={setStaffRating} label="How did they do?" />}
               </>
             )}
 
             <div className="mb-6">
-              <label className="block text-sm font-medium mb-2">Comments (Optional)</label>
+              <label htmlFor="comment" className="block text-sm font-medium mb-2">Comments (optional)</label>
               <textarea
+                id="comment"
+                maxLength={1000}
                 value={comment}
                 onChange={(e) => setComment(e.target.value)}
                 rows={4}
@@ -193,21 +108,22 @@ const RatingPage: React.FC<RatingPageProps> = ({
             </div>
 
             {error && (
-              <div className="mb-4 p-3 bg-red-900/20 border border-red-800 rounded text-red-400 text-sm">
+              <div role="alert" className="mb-4 p-3 bg-red-950 border border-red-800 rounded text-red-200 text-sm">
                 {error}
               </div>
             )}
 
             <button
               type="submit"
+              disabled={sending}
               className="w-full bg-orange-500 text-black font-bold py-3 px-6 rounded hover:bg-orange-600 transition-colors"
             >
-              Submit Rating
+              {sending ? 'Sending...' : 'Submit Rating'}
             </button>
           </form>
         </div>
       </div>
-    </div>
+    </main>
   );
 };
 

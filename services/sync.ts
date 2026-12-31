@@ -2,23 +2,24 @@
  * Keeps this device and the server in step.
  * - Nothing is ever saved until a load has succeeded.
  * - Saves say which revision they were based on. If the server moved on, the changes are merged.
- * - Unsaved work is kept on the device until the server has it.
+ * - The last copy, with any unsaved work, stays on the device so Halo opens without a connection.
  */
 import { LISTS, mergeAccount, same, type AccountData } from '../shared/merge';
 
 export type SyncStatus = 'loading' | 'saved' | 'saving' | 'offline' | 'load-failed' | 'signed-out';
-export type LoadResult = { kind: 'ok'; revision: number; data: AccountData } | { kind: 'failed' } | { kind: 'signed-out' };
+export type LoadResult = { kind: 'unchanged' } | { kind: 'ok'; revision: number; data: AccountData } | { kind: 'failed' } | { kind: 'signed-out' };
 export type SaveResult = { kind: 'ok'; revision: number } | { kind: 'conflict'; revision: number; data: AccountData } | { kind: 'failed' } | { kind: 'signed-out' };
 
 export interface SyncApi {
-  load(): Promise<LoadResult>;
+  /** With `after`, may answer 'unchanged' if that is still the latest revision. */
+  load(after?: number): Promise<LoadResult>;
   save(revision: number, data: AccountData): Promise<SaveResult>;
 }
 
 interface Options {
   api: SyncApi;
   storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
-  /** Identifies the account's unsaved work on this device. */
+  /** Identifies this account's copy on the device. */
   key: string;
   onData(data: AccountData): void;
   onStatus(status: SyncStatus): void;
@@ -27,6 +28,8 @@ interface Options {
 const SAVE_DELAY_MS = 1000;
 const MAX_RETRY_MS = 30_000;
 const MAX_CONFLICTS = 5;
+
+interface Copy { revision: number; base: AccountData; local: AccountData }
 
 export class AccountSync {
   private base: AccountData | null = null;
@@ -43,15 +46,23 @@ export class AccountSync {
     this.o.onStatus('loading');
     const r = await this.o.api.load();
     if (this.stopped) return;
-    if (r.kind !== 'ok') return this.o.onStatus(r.kind === 'signed-out' ? 'signed-out' : 'load-failed');
-
-    const draft = this.readDraft();
+    if (r.kind === 'signed-out') return this.o.onStatus('signed-out');
+    const copy = this.readCopy();
+    if (r.kind !== 'ok') {
+      if (!copy) return this.o.onStatus('load-failed');
+      Object.assign(this, copy);
+      this.o.onData(copy.local);
+      this.o.onStatus('offline');
+      if (this.dirty) this.schedule(this.retryMs);
+      return;
+    }
     this.base = r.data;
     this.revision = r.revision;
-    this.local = draft ? mergeAccount(draft.base, draft.local, r.data) : r.data;
+    this.local = copy ? mergeAccount(copy.base, copy.local, r.data) : r.data;
+    this.writeCopy();
     this.o.onData(this.local);
     if (this.dirty) this.schedule(0);
-    else { this.clearDraft(); this.o.onStatus('saved'); }
+    else this.o.onStatus('saved');
   }
 
   /** Call with the whole account whenever anything changes. */
@@ -59,7 +70,7 @@ export class AccountSync {
     if (!this.base || this.stopped) return;
     this.local = data;
     if (!this.dirty) return;
-    this.writeDraft();
+    this.writeCopy();
     this.retryMs = SAVE_DELAY_MS;
     this.schedule(SAVE_DELAY_MS);
   }
@@ -77,13 +88,18 @@ export class AccountSync {
   /** Picks up changes made elsewhere, such as a customer's booking. */
   async refresh(): Promise<void> {
     if (!this.base || this.saving || this.stopped) return;
-    const r = await this.o.api.load();
+    const r = await this.o.api.load(this.revision);
     if (this.stopped || this.saving) return;
     if (r.kind === 'signed-out') return this.o.onStatus('signed-out');
+    if (r.kind === 'failed') return this.o.onStatus('offline');
     if (r.kind === 'ok' && r.revision > this.revision) this.adopt(r.revision, r.data);
+    if (!this.dirty) this.o.onStatus('saved');
   }
 
   stop(): void { this.stopped = true; clearTimeout(this.timer); }
+
+  /** Stops and removes this account's copy from the device. */
+  forget(): void { this.stop(); this.o.storage.removeItem(this.copyKey); }
 
   private get dirty(): boolean { return !same(this.base, this.local); }
 
@@ -96,7 +112,7 @@ export class AccountSync {
     this.local = mergeAccount(this.base!, this.local!, remote);
     this.base = remote;
     this.revision = revision;
-    if (this.dirty) this.writeDraft();
+    this.writeCopy();
     this.o.onData(this.local);
   }
 
@@ -113,8 +129,9 @@ export class AccountSync {
       this.base = sent;
       this.revision = r.revision;
       this.retryMs = SAVE_DELAY_MS;
-      if (this.dirty) { this.writeDraft(); this.schedule(SAVE_DELAY_MS); }
-      else { this.clearDraft(); this.o.onStatus('saved'); }
+      this.writeCopy();
+      if (this.dirty) this.schedule(SAVE_DELAY_MS);
+      else this.o.onStatus('saved');
       return true;
     }
     this.o.onStatus('offline');
@@ -123,17 +140,18 @@ export class AccountSync {
     return false;
   }
 
-  private get draftKey(): string { return `halo_unsaved_${this.o.key}`; }
-  private clearDraft(): void { this.o.storage.removeItem(this.draftKey); }
-  private writeDraft(): void {
-    // Storage can be full or blocked. The save to the server still goes ahead.
-    try { this.o.storage.setItem(this.draftKey, JSON.stringify({ base: this.base, local: this.local })); } catch { /* see above */ }
+  private get copyKey(): string { return `halo_copy_${this.o.key}`; }
+  private writeCopy(): void {
+    const copy = { revision: this.revision, base: this.base, local: this.local };
+    try { this.o.storage.setItem(this.copyKey, JSON.stringify(copy)); }
+    // Storage is full or blocked. An out-of-date copy is worse than none: it could undo later changes.
+    catch { this.o.storage.removeItem(this.copyKey); }
   }
-  private readDraft(): { base: AccountData; local: AccountData } | null {
+  private readCopy(): Copy | null {
     try {
-      const d = JSON.parse(this.o.storage.getItem(this.draftKey) ?? 'null');
-      const valid = (x: AccountData | undefined) => !!x && LISTS.every((l) => Array.isArray(x[l]));
-      return d && valid(d.base) && valid(d.local) ? d : null;
+      const c = JSON.parse(this.o.storage.getItem(this.copyKey) ?? 'null') as Copy | null;
+      const valid = (d: AccountData | undefined) => !!d && LISTS.every((l) => Array.isArray(d[l]));
+      return c && Number.isInteger(c.revision) && valid(c.base) && valid(c.local) ? c : null;
     } catch { return null; }
   }
 }

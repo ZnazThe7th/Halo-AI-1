@@ -1,7 +1,7 @@
 
 import React, { useState } from 'react';
 import { Client, AISummaryResponse, Appointment, BusinessProfile, AppointmentStatus, ClientRating } from '../types';
-import { generateClientSummary, generateFollowUpMessage } from '../services/geminiService';
+import { generateClientSummary, generateFollowUpMessage } from '../services/aiService';
 import { ArrowLeft, Sparkles, MessageSquare, History, Phone, Mail, Send, Check, Star, Calendar } from 'lucide-react';
 import { formatTime, toLocalDateStr } from '../constants';
 

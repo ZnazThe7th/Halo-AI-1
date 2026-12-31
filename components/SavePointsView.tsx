@@ -54,7 +54,7 @@ const SavePointsView: React.FC<SavePointsViewProps> = ({
 
     const result = await listSavePoints();
     if (result.error) {
-      if (result.error === 'API_UNAVAILABLE') {
+      if (result.status === 0) {
         setError('Backend not available. Save Points require a backend connection.');
       } else {
         setError(result.error);
@@ -94,7 +94,7 @@ const SavePointsView: React.FC<SavePointsViewProps> = ({
 
     const result = await createSavePoint(label, snapshot, SNAPSHOT_VERSION);
     if (result.error) {
-      setError(result.error === 'API_UNAVAILABLE'
+      setError(result.status === 0
         ? 'Backend not available. Cannot create save point.'
         : result.error);
     } else {

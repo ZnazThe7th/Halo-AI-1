@@ -1,5 +1,5 @@
 /** Combines two people's changes to one account, so neither overwrites the other. */
-import type { Appointment, BonusEntry, BusinessProfile, Client, ClientRating, Expense } from '../types';
+import type { Appointment, BonusEntry, BusinessProfile, Client, ClientRating, Expense } from '../types.js';
 
 export interface AccountData {
   businessProfile: BusinessProfile | null;

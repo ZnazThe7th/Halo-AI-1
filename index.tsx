@@ -1,17 +1,17 @@
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import ReactDOM from 'react-dom/client';
-import { GoogleOAuthProvider } from '@react-oauth/google';
-import { AuthProvider } from './services/authContext';
-import App from './App';
+import './index.css';
 
-// Temporary debug log - remove after confirming Vercel env var is working
-console.log("VITE_GOOGLE_CLIENT_ID:", import.meta.env.VITE_GOOGLE_CLIENT_ID);
+// Customers only download the page they came for, not the owner's app.
+const OwnerApp = lazy(() => import('./OwnerApp'));
+const BookingPage = lazy(() => import('./components/BookingPage'));
+const RatingPage = lazy(() => import('./components/RatingPage'));
 
-const GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID || process.env.GOOGLE_CLIENT_ID || '') as string;
-const isValidClientId = GOOGLE_CLIENT_ID && GOOGLE_CLIENT_ID !== 'your_google_client_id_here' && GOOGLE_CLIENT_ID.trim() !== '';
-
-if (!isValidClientId) {
-  console.warn('⚠️ Google OAuth Client ID not configured. Set VITE_GOOGLE_CLIENT_ID in Vercel Environment Variables (for production) or .env.local (for local dev). Google Sign-In will be disabled.');
+function Page() {
+  const [, area, id] = window.location.pathname.split('/');
+  if (area === 'book' && id) return <BookingPage slug={id} />;
+  if (area === 'rate' && id) return <RatingPage token={id} />;
+  return <OwnerApp />;
 }
 
 // Error Boundary Component
@@ -82,23 +82,10 @@ if (!rootElement) {
 
 const root = ReactDOM.createRoot(rootElement);
 
-// Provider order matters: GoogleOAuthProvider -> AuthProvider -> App
-// Always wrap with GoogleOAuthProvider - it handles empty clientId gracefully
-// The LoginView component will show a message if Google Auth isn't configured
-// We always provide the provider to prevent "useGoogleLogin must be used within GoogleOAuthProvider" errors
-// If clientId is invalid, the provider will still render but Google Sign-In will be disabled
-const AppWrapper = (
-  <GoogleOAuthProvider clientId={isValidClientId ? GOOGLE_CLIENT_ID : 'dummy-client-id'}>
-    <AuthProvider>
-      <App />
-    </AuthProvider>
-  </GoogleOAuthProvider>
-);
-
 root.render(
   <React.StrictMode>
     <ErrorBoundary>
-      {AppWrapper}
+      <Suspense fallback={null}><Page /></Suspense>
     </ErrorBoundary>
   </React.StrictMode>
 );
@@ -108,22 +95,6 @@ if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker
       .register('/sw.js')
-      .then((registration) => {
-        console.log('[PWA] Service Worker registered, scope:', registration.scope);
-
-        // Listen for updates
-        registration.addEventListener('updatefound', () => {
-          const newWorker = registration.installing;
-          if (newWorker) {
-            newWorker.addEventListener('statechange', () => {
-              if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-                // New content is available — optionally notify user
-                console.log('[PWA] New version available. Refresh to update.');
-              }
-            });
-          }
-        });
-      })
       .catch((error) => {
         console.warn('[PWA] Service Worker registration failed:', error);
       });

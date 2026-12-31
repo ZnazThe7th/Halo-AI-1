@@ -2,6 +2,8 @@
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import express from 'express';
 import { startSupabase, type TestSupabase } from './supabase';
 
 export interface Mail { to: string; subject: string; html: string }
@@ -20,7 +22,17 @@ export interface Halo {
   close(): Promise<void>;
 }
 
-export async function startHalo(options: { deps?: Record<string, unknown>; email?: boolean } = {}): Promise<Halo> {
+/** Serves the built app next to the API, sending customer links where vercel.json sends them. */
+function withSite(dist: string, api: express.Express): express.Express {
+  const { rewrites } = JSON.parse(readFileSync(new URL('../../vercel.json', import.meta.url), 'utf8'));
+  const app = express();
+  app.use(express.static(dist));
+  for (const r of rewrites) if (r.destination === '/index.html') app.get(r.source, (_req, res) => res.sendFile('index.html', { root: dist }));
+  app.use(api);
+  return app;
+}
+
+export async function startHalo(options: { deps?: Record<string, unknown>; email?: boolean; site?: string } = {}): Promise<Halo> {
   const db = await startSupabase();
   process.env.SUPABASE_URL = db.url;
   process.env.SUPABASE_SERVICE_ROLE_KEY = db.serviceKey;
@@ -30,11 +42,12 @@ export async function startHalo(options: { deps?: Record<string, unknown>; email
   let now = () => new Date();
   const servers: Server[] = [];
   const listen = async () => {
-    const app = createApp({
+    const api = createApp({
       now: () => now(),
       sendMail: options.email === false ? null : async (m: Mail) => { mail.push(m); },
       ...options.deps,
     });
+    const app = options.site ? withSite(options.site, api) : api;
     const s = await new Promise<Server>((r) => { const x = app.listen(0, '127.0.0.1', () => r(x)); });
     servers.push(s);
     return `http://127.0.0.1:${(s.address() as AddressInfo).port}`;
