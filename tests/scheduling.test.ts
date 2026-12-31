@@ -1,0 +1,60 @@
+import { expect, test } from 'vitest';
+import { appointmentsOn, availableSlots, zonedNow } from '../shared/scheduling';
+import { studio } from './support/halo';
+
+const business = studio() as any; // 09:00-13:00 in New York
+const piano = business.services[0]; // 60 minutes
+const now = new Date('2027-01-04T12:00:00Z'); // Monday, 07:00 in New York
+const appt = (o: object) => ({ id: 'a', clientId: 'c', clientName: 'Sam', serviceId: 'piano', date: '2027-01-05', time: '10:00', status: 'CONFIRMED', ...o }) as any;
+const slots = (appointments: any[] = [], date = '2027-01-05', service = piano, at = now) => availableSlots({ business, appointments, service, date, now: at });
+
+test('offers every half hour the service fits inside working hours', () => {
+  expect(slots()).toEqual(['09:00', '09:30', '10:00', '10:30', '11:00', '11:30', '12:00']);
+  expect(slots([], '2027-01-05', business.services[1])).toEqual(['09:00', '09:30', '10:00', '10:30', '11:00', '11:30']);
+});
+
+test('hides times that overlap an appointment, a meeting or blocked time', () => {
+  expect(slots([appt({})])).toEqual(['09:00', '11:00', '11:30', '12:00']);
+  expect(slots([appt({ serviceId: 'EVENT', eventType: 'MEETING' })])).toEqual(['09:00', '10:30', '11:00', '11:30', '12:00']);
+  expect(slots([appt({ status: 'BLOCKED' })])).toEqual(['09:00', '11:00', '11:30', '12:00']);
+});
+
+test('a cancelled appointment frees its time', () => {
+  expect(slots([appt({ status: 'CANCELLED' })])).toContain('10:00');
+});
+
+test('repeating appointments take their time on every matching day', () => {
+  const weekly = appt({ date: '2026-12-01', recurrence: { frequency: 'WEEKLY', interval: 1 } }); // Tuesdays
+  expect(slots([weekly])).not.toContain('10:00');
+  expect(slots([weekly], '2027-01-06')).toContain('10:00');
+  const cancelledOnce = appt({ id: 'x_cancelled', status: 'CANCELLED' });
+  expect(slots([weekly, cancelledOnce])).toContain('10:00');
+  expect(slots([weekly, cancelledOnce], '2027-01-12')).not.toContain('10:00');
+});
+
+test('every-other-week and chosen weekdays are respected', () => {
+  const a = appt({ date: '2027-01-05', recurrence: { frequency: 'WEEKLY', interval: 2, daysOfWeek: [2, 4] } });
+  const on = (d: string) => appointmentsOn([a], d).length === 1;
+  expect(['2027-01-05', '2027-01-07', '2027-01-12', '2027-01-14', '2027-01-19', '2027-01-21'].map(on)).toEqual([true, true, false, false, true, true]);
+});
+
+test('a repeating appointment ends on its end date', () => {
+  const a = appt({ date: '2027-01-05', recurrence: { frequency: 'WEEKLY', interval: 1, endDate: '2027-01-12' } });
+  expect(appointmentsOn([a], '2027-01-12')).toHaveLength(1);
+  expect(appointmentsOn([a], '2027-01-19')).toHaveLength(0);
+});
+
+test('today is the business\'s today, wherever the customer or server is', () => {
+  const late = new Date('2027-01-05T03:00:00Z'); // still 22:00 on the 4th in New York
+  expect(zonedNow(late, 'America/New_York')).toEqual({ date: '2027-01-04', minutes: 22 * 60 });
+  expect(slots([], '2027-01-04', piano, late)).toEqual([]);
+  expect(slots([], '2027-01-05', piano, late)).toContain('09:00');
+});
+
+test('times already past today are not offered', () => {
+  expect(slots([], '2027-01-04', piano, new Date('2027-01-04T15:10:00Z'))).toEqual(['10:30', '11:00', '11:30', '12:00']);
+});
+
+test('past, impossible and far-away dates have no times', () => {
+  for (const d of ['2027-01-03', '2027-02-30', '2027-06-01', 'tomorrow', '']) expect(slots([], d)).toEqual([]);
+});

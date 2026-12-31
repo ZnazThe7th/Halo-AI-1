@@ -1,0 +1,146 @@
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { AccountSync, type SyncApi } from '../services/sync';
+import { account } from './support/halo';
+
+const c = (id: string) => ({ id, name: id }) as any;
+const withClients = (...ids: string[]) => account({ clients: ids.map(c) }) as any;
+
+/** An in-memory server that enforces revisions the way the real API does. */
+function server(initial = withClients('a')) {
+  const s = {
+    revision: 1, data: initial, saves: 0, down: false, failLoad: false, signedOut: false,
+    api: {} as SyncApi,
+    change(d: any) { s.data = d; s.revision++; },
+  };
+  s.api = {
+    async load() {
+      if (s.signedOut) return { kind: 'signed-out' };
+      if (s.down || s.failLoad) return { kind: 'failed' };
+      return { kind: 'ok', revision: s.revision, data: structuredClone(s.data) };
+    },
+    async save(revision, data) {
+      if (s.down) return { kind: 'failed' };
+      s.saves++;
+      if (revision !== s.revision) return { kind: 'conflict', revision: s.revision, data: structuredClone(s.data) };
+      s.change(structuredClone(data));
+      return { kind: 'ok', revision: s.revision };
+    },
+  };
+  return s;
+}
+const storage = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) }; };
+const start = (s: ReturnType<typeof server>, store = storage()) => {
+  const seen: any[] = []; const statuses: string[] = [];
+  const sync = new AccountSync({ api: s.api, storage: store, key: 'me', onData: (d) => seen.push(d), onStatus: (x) => statuses.push(x) });
+  return { sync, seen, statuses, store };
+};
+const names = (d: any) => d.clients.map((x: any) => x.id);
+
+beforeEach(() => { vi.useFakeTimers(); });
+afterEach(() => { vi.useRealTimers(); });
+
+test('a failed load never saves, so blank data cannot replace real data', async () => {
+  const s = server(); s.failLoad = true;
+  const { sync, statuses } = start(s);
+  await sync.load();
+  sync.change(account() as any);
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(s.saves).toBe(0);
+  expect(names(s.data)).toEqual(['a']);
+  expect(statuses.at(-1)).toBe('load-failed');
+});
+
+test('edits save together, a second after the last one', async () => {
+  const s = server(); const { sync } = start(s);
+  await sync.load();
+  sync.change(withClients('a', 'b'));
+  sync.change(withClients('a', 'b', 'c'));
+  await vi.advanceTimersByTimeAsync(1100);
+  expect(s.saves).toBe(1);
+  expect(names(s.data)).toEqual(['a', 'b', 'c']);
+});
+
+test('loading data does not trigger a save', async () => {
+  const s = server(); const { sync, seen } = start(s);
+  await sync.load();
+  sync.change(seen[0]);
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(s.saves).toBe(0);
+});
+
+test('a booking made while the owner is editing survives, and the owner sees it', async () => {
+  const s = server(); const { sync, seen } = start(s);
+  await sync.load();
+  s.change(withClients('a', 'online-booking'));
+  sync.change(withClients('a', 'typed-by-owner'));
+  await vi.advanceTimersByTimeAsync(1100);
+  expect(names(s.data)).toEqual(['a', 'online-booking', 'typed-by-owner']);
+  expect(names(seen.at(-1))).toEqual(['a', 'online-booking', 'typed-by-owner']);
+});
+
+test('refresh brings in bookings without touching unsaved edits', async () => {
+  const s = server(); const { sync, seen } = start(s);
+  await sync.load();
+  s.change(withClients('a', 'online-booking'));
+  sync.change(withClients('a', 'draft'));
+  await sync.refresh();
+  expect(names(seen.at(-1))).toEqual(['a', 'online-booking', 'draft']);
+});
+
+test('an edit made during a save is saved next', async () => {
+  const s = server(); const { sync } = start(s);
+  await sync.load();
+  const save = s.api.save;
+  s.api.save = async (r, d) => { await new Promise((ok) => setTimeout(ok, 500)); return save(r, d); };
+  sync.change(withClients('a', 'b'));
+  await vi.advanceTimersByTimeAsync(1200);
+  sync.change(withClients('a', 'b', 'c'));
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(names(s.data)).toEqual(['a', 'b', 'c']);
+});
+
+test('offline edits retry by themselves', async () => {
+  const s = server(); const { sync, statuses } = start(s);
+  await sync.load();
+  s.down = true;
+  sync.change(withClients('a', 'b'));
+  await vi.advanceTimersByTimeAsync(1100);
+  expect(statuses.at(-1)).toBe('offline');
+  s.down = false;
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(names(s.data)).toEqual(['a', 'b']);
+  expect(statuses.at(-1)).toBe('saved');
+});
+
+test('offline edits survive closing the app', async () => {
+  const s = server(); const first = start(s);
+  await first.sync.load();
+  s.down = true;
+  first.sync.change(withClients('a', 'b'));
+  await vi.advanceTimersByTimeAsync(1100);
+  first.sync.stop();
+  s.down = false;
+  s.change(withClients('a', 'online-booking'));
+  const second = start(s, first.store);
+  await second.sync.load();
+  await vi.advanceTimersByTimeAsync(1100);
+  expect(names(s.data)).toEqual(['a', 'online-booking', 'b']);
+});
+
+test('flush saves now and reports whether it worked', async () => {
+  const s = server(); const { sync } = start(s);
+  await sync.load();
+  sync.change(withClients('a', 'b'));
+  expect(await sync.flush()).toBe(true);
+  expect(names(s.data)).toEqual(['a', 'b']);
+  s.down = true;
+  sync.change(withClients('a'));
+  expect(await sync.flush()).toBe(false);
+});
+
+test('an expired session is reported, not saved over', async () => {
+  const s = server(); s.signedOut = true;
+  const { sync, statuses } = start(s);
+  await sync.load();
+  expect(statuses.at(-1)).toBe('signed-out');
+});

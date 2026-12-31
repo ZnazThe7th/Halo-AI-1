@@ -1,0 +1,43 @@
+import { afterAll, beforeAll, expect, test } from 'vitest';
+import { startHalo, type Halo } from './support/halo';
+
+let halo: Halo;
+const calls: any[] = [];
+const complete = async (request: any) => { calls.push(request); return { role: 'assistant', content: 'hello' }; };
+beforeAll(async () => { halo = await startHalo({ deps: { complete } }); });
+afterAll(() => halo.close());
+const ask = (body: object, cookie?: string) => halo.call('POST', '/api/ai/chat', { body, cookie });
+const messages = [{ role: 'user', content: 'hi' }];
+
+test('AI is only for signed-in owners', async () => {
+  expect((await ask({ messages })).status).toBe(401);
+  expect(calls).toHaveLength(0);
+});
+
+test('the server chooses the model and the limits, not the browser', async () => {
+  const { cookie } = await halo.signup();
+  const r = await ask({ messages, model: 'most-expensive', max_tokens: 999999 }, cookie);
+  expect(r).toMatchObject({ status: 200, body: { message: { content: 'hello' } } });
+  expect(calls.at(-1)).toEqual({ messages, tools: false, json: false });
+});
+
+test('oversized requests are refused', async () => {
+  const { cookie } = await halo.signup();
+  expect((await ask({ messages: [{ role: 'user', content: 'x'.repeat(60_000) }] }, cookie)).status).toBe(400);
+  expect((await ask({ messages: 'hi' }, cookie)).status).toBe(400);
+});
+
+test('one account cannot run up an unlimited bill', async () => {
+  const { cookie } = await halo.signup();
+  const statuses = [];
+  for (let i = 0; i < 61; i++) statuses.push((await ask({ messages }, cookie)).status);
+  expect(statuses.filter((s) => s === 200)).toHaveLength(60);
+  expect(statuses.at(-1)).toBe(429);
+});
+
+test('without a key it says AI is not set up', async () => {
+  const off = await startHalo({ deps: { complete: null } });
+  const { cookie } = await off.signup();
+  expect((await off.call('POST', '/api/ai/chat', { cookie, body: { messages } })).status).toBe(503);
+  await off.close();
+});

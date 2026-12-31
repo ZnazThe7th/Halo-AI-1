@@ -58,18 +58,7 @@ ALTER TABLE user_data ENABLE ROW LEVEL SECURITY;
 ALTER TABLE devices ENABLE ROW LEVEL SECURITY;
 ALTER TABLE savepoints ENABLE ROW LEVEL SECURITY;
 
--- user_data policies
-CREATE POLICY "Users can read their own data"
-  ON user_data FOR SELECT USING (true);
-CREATE POLICY "Users can update their own data"
-  ON user_data FOR UPDATE USING (true);
-CREATE POLICY "Users can insert their own data"
-  ON user_data FOR INSERT WITH CHECK (true);
-
--- devices policies
-CREATE POLICY "Devices full access"
-  ON devices FOR ALL USING (true);
-
--- savepoints policies
-CREATE POLICY "Savepoints full access"
-  ON savepoints FOR ALL USING (true);
+-- No policies on purpose: with row level security on and no policy, the public (anon) key can
+-- read nothing. Halo's server uses the service role key, which is never sent to a browser.
+--
+-- NEXT: run migrations/001_core_journey.sql.

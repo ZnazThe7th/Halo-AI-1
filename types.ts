@@ -44,6 +44,7 @@ export interface BusinessProfile {
     end: string;   // HH:mm
   };
   staff?: Staff[]; // People who work with the business
+  timezone?: string; // IANA name, e.g. America/New_York. Working hours are in this zone.
 }
 
 export interface Client {
@@ -116,6 +117,8 @@ export interface Appointment {
   numberOfPeople?: number; // Number of people for price-per-person services
   overridePrice?: number; // Manual price override for revenue editing
   eventType?: EventType; // Type of calendar entry (default: APPOINTMENT)
+  source?: 'ONLINE'; // Booked by the customer through the public link
+  createdAt?: string; // ISO timestamp, set for online bookings
 }
 
 export interface AISummaryResponse {
