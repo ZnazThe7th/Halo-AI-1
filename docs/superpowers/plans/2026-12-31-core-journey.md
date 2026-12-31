@@ -25,16 +25,16 @@
 
 ## Tasks
 
-- [ ] 1. Test harness: Vitest, with real SQL in PGlite behind the real Supabase client
-- [ ] 2. Login: forged cookie rejected, logout and reset revoke sessions, Google token must be issued to Halo, attempts limited
-- [ ] 3. Save and load: stale save gets 409, a failed load never saves, offline edits survive a reload
-- [ ] 4. Secrets: AI calls go through the server; the build is scanned for keys
-- [ ] 5. Password reset that changes the password
-- [ ] 6. Deployment: valid `vercel.json`, customer links resolve
-- [ ] 7. Money and recurrence: one module used by every screen
-- [ ] 8. Booking: real link, real availability, one winner per slot
-- [ ] 9. Rating: unguessable single-use link that works on the customer's own device
-- [ ] 10. Browser test of the whole journey with separate owner and customer browsers
+- [x] 1. Test harness: Vitest, with real SQL in PGlite behind the real Supabase client
+- [x] 2. Login: forged cookie rejected, logout and reset revoke sessions, Google token must be issued to Halo, attempts limited
+- [x] 3. Save and load: stale save gets 409, a failed load never saves, offline edits survive a reload
+- [x] 4. Secrets: AI calls go through the server; the build is scanned for keys
+- [x] 5. Password reset that changes the password
+- [x] 6. Deployment: valid `vercel.json`, customer links resolve
+- [x] 7. Money and recurrence: one module used by every screen
+- [x] 8. Booking: real link, real availability, one winner per slot
+- [x] 9. Rating: unguessable single-use link that works on the customer's own device
+- [x] 10. Browser test of the whole journey with separate owner and customer browsers
 - [ ] 11. Critique, reference study and before/after designs. **STOP for approval**
 - [ ] 12. Build the approved designs, then motion
 - [ ] 13. Final proof against every check, including failures
