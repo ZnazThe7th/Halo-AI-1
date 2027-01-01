@@ -24,6 +24,16 @@ export const formatTime = (time24: string): string => {
   return `${h12}:${m.toString().padStart(2, '0')} ${suffix}`;
 };
 
+/** $75, or $42.50 when there are cents. */
+export const formatMoney = (amount: number): string =>
+  `$${amount.toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(amount) ? 0 : 2, maximumFractionDigits: 2 })}`;
+
+const dateFormat = (options: Intl.DateTimeFormatOptions) => (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString('en-US', options);
+/** Tuesday, January 5 */
+export const longDate = dateFormat({ weekday: 'long', month: 'long', day: 'numeric' });
+/** Tue, Jan 5 */
+export const shortDate = dateFormat({ weekday: 'short', month: 'short', day: 'numeric' });
+
 export const DEFAULT_BUSINESS: BusinessProfile = {
   name: "",
   ownerName: "",

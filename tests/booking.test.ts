@@ -112,3 +112,12 @@ test('one visitor cannot fill the calendar with fake bookings', async () => {
   for (let i = 0; i < 12; i++) statuses.push((await book(s.slug, { time: '03:00' }, '198.51.100.7')).status);
   expect(statuses.at(-1)).toBe(429);
 });
+
+test('customers see which days still have times', async () => {
+  const s = await openStudio();
+  const days = async () => (await halo.call('GET', `/api/public/book/${s.slug}/days?serviceId=piano&from=2027-01-03`)).body.days;
+  expect(await days()).toContain(DAY);
+  for (const time of ['09:00', '10:00', '11:00', '12:00']) await book(s.slug, { time });
+  expect(await days()).not.toContain(DAY);
+  expect((await halo.call('GET', `/api/public/book/${s.slug}/days?serviceId=nope&from=2027-01-03`)).status).toBe(400);
+});

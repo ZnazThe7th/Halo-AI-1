@@ -223,8 +223,6 @@ const LoginView: React.FC<LoginViewProps> = ({ onLogin, onSignup }) => {
       <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-orange-600/10 blur-[120px] rounded-full pointer-events-none"></div>
       <div className="absolute bottom-0 left-0 w-[500px] h-[500px] bg-zinc-800/20 blur-[120px] rounded-full pointer-events-none"></div>
       
-      {/* Grid Pattern Overlay */}
-      <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-20 pointer-events-none"></div>
 
       {/* Messages */}
       {notification && (

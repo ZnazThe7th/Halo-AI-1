@@ -2,13 +2,18 @@
 import type { Appointment, BusinessProfile, Service } from '../types.js';
 
 const SLOT_STEP_MIN = 30;
-const MAX_DAYS_AHEAD = 90;
+/** Customers can book this far ahead. */
+export const MAX_DAYS_AHEAD = 90;
+/** The booking page shows two weeks at a time. */
+export const DAYS_SHOWN = 14;
 const DAY_MS = 86_400_000;
 
 /** Noon avoids daylight-saving edges when counting days. */
 const noon = (date: string) => new Date(`${date}T12:00:00`);
-const toMinutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
-const toTime = (min: number) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
+export const toMinutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+export const toTime = (min: number) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
+
+export const addDays = (date: string, days: number): string => new Date(Date.parse(date) + days * DAY_MS).toISOString().slice(0, 10);
 
 export function occursOn(appt: Appointment, date: string): boolean {
   if (appt.date === date) return true;
@@ -96,4 +101,10 @@ export function availableSlots({ business, appointments, service, date, now }: S
     slots.push(toTime(start));
   }
   return slots;
+}
+
+/** The days with at least one time left, out of the two weeks starting at `from`. */
+export function openDays({ from, ...query }: Omit<SlotQuery, 'date'> & { from: string }): string[] {
+  if (!isRealDate(from)) return [];
+  return Array.from({ length: DAYS_SHOWN }, (_, i) => addDays(from, i)).filter((date) => availableSlots({ ...query, date }).length > 0);
 }

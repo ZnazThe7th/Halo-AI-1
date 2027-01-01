@@ -73,6 +73,8 @@ export const requestRating = (appointmentId: string) =>
 export const getPublicBusiness = (slug: string) => request<PublicBusiness>('GET', `/public/book/${encodeURIComponent(slug)}`);
 export const getSlots = (slug: string, serviceId: string, date: string) =>
   request<{ slots: string[] }>('GET', `/public/book/${encodeURIComponent(slug)}/slots?${new URLSearchParams({ serviceId, date })}`);
+export const getOpenDays = (slug: string, serviceId: string, from: string) =>
+  request<{ days: string[] }>('GET', `/public/book/${encodeURIComponent(slug)}/days?${new URLSearchParams({ serviceId, from })}`);
 export const book = (slug: string, booking: BookingRequest) => request<{ booked: boolean }>('POST', `/public/book/${encodeURIComponent(slug)}`, booking);
 
 export interface VisitToRate { business: string; service: string; date: string; time: string; staff: { id: string; name: string }[] }

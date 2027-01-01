@@ -1,13 +1,16 @@
-import React, { useEffect, useState } from 'react';
-import { CheckCircle, ArrowRight, ArrowLeft } from 'lucide-react';
-import { formatTime } from '../constants';
+import React, { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { formatMoney, formatTime, longDate, shortDate } from '../constants';
 import type { BookingRequest, Person, PublicBusiness, PublicService } from '../shared/booking';
+import { addDays, DAYS_SHOWN, MAX_DAYS_AHEAD, toMinutes, toTime } from '../shared/scheduling';
 
 type Result<T> = Promise<{ data?: T; error?: string }>;
 
 /** Where bookings go: Halo's server for customers, or the example data in the demo. */
 export interface BookingSource {
   getBusiness(): Result<PublicBusiness>;
+  /** The days with times left, in the two weeks starting at `from`. */
+  getOpenDays(serviceId: string, from: string): Result<string[]>;
   getSlots(serviceId: string, date: string): Result<string[]>;
   book(request: BookingRequest): Result<unknown>;
 }
@@ -18,34 +21,47 @@ interface BookingFormProps {
   onExit?: () => void;
 }
 
-const MAX_DAYS_AHEAD = 90;
+type Step = 'service' | 'time' | 'details' | 'booked';
 const NOBODY: Person = { name: '', email: '', phone: '' };
+const PARTS_OF_DAY = [
+  { name: 'Morning', from: '00:00', to: '12:00' },
+  { name: 'Afternoon', from: '12:00', to: '18:00' },
+  { name: 'Evening', from: '18:00', to: '24:00' },
+];
 
-const lastBookableDay = (today: string) => {
-  const d = new Date(`${today}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + MAX_DAYS_AHEAD);
-  return d.toISOString().slice(0, 10);
-};
-const longDate = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+const startOfWeek = (date: string) => addDays(date, -new Date(`${date}T12:00:00`).getDay());
+const format = (date: string, options: Intl.DateTimeFormatOptions) => new Date(`${date}T12:00:00`).toLocaleDateString('en-US', options);
+const zoneName = (zone: string) => (zone === 'UTC' ? 'UTC' : `${zone.split('/').pop()!.replace(/_/g, ' ')} time`);
+
+/** "January 2027", or "January to February 2027" when the two weeks cross into a new month. */
+function monthsShown(from: string, to: string): string {
+  const [a, b] = [from, to].map((d) => format(d, { month: 'long' }));
+  const year = (d: string) => d.slice(0, 4);
+  if (a === b) return `${a} ${year(to)}`;
+  return `${a}${year(from) === year(to) ? '' : ` ${year(from)}`} to ${b} ${year(to)}`;
+}
 
 const Message: React.FC<{ title: string; children?: React.ReactNode }> = ({ title, children }) => (
-  <main className="min-h-screen bg-black text-white flex items-center justify-center p-6 text-center">
-    <div role="status"><h1 className="text-xl font-bold mb-2">{title}</h1>{children}</div>
+  <main className="dark min-h-dvh bg-page text-ink flex items-center justify-center p-6 text-center">
+    <div role="status"><h1 className="heading mb-4">{title}</h1>{children}</div>
   </main>
 );
 
 const BookingForm: React.FC<BookingFormProps> = ({ source, onExit }) => {
   const [business, setBusiness] = useState<PublicBusiness | null>(null);
   const [loadError, setLoadError] = useState('');
-  const [step, setStep] = useState<number>(1);
-  const [selectedService, setSelectedService] = useState<PublicService | null>(null);
-  const [selectedDate, setSelectedDate] = useState<string>('');
-  const [selectedTime, setSelectedTime] = useState<string>('');
+  const [step, setStep] = useState<Step>('service');
+  const [service, setService] = useState<PublicService | null>(null);
+  const [from, setFrom] = useState(''); // The Sunday the two weeks start on
+  const [openDays, setOpenDays] = useState<string[] | null>(null);
+  const [date, setDate] = useState('');
   const [slots, setSlots] = useState<string[] | null>(null);
-  const [slotsVersion, setSlotsVersion] = useState(0);
+  const [time, setTime] = useState('');
+  const [attempt, setAttempt] = useState(0); // Counts up to check availability again
   const [people, setPeople] = useState<Person[]>([NOBODY]);
   const [error, setError] = useState('');
   const [isBooking, setIsBooking] = useState(false);
+  const title = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     let current = true;
@@ -54,273 +70,260 @@ const BookingForm: React.FC<BookingFormProps> = ({ source, onExit }) => {
   }, [source]);
 
   useEffect(() => {
-    if (!selectedService || !selectedDate) return;
+    if (!service || !from) return;
     let current = true;
+    setOpenDays(null);
+    void source.getOpenDays(service.id, from).then((r) => {
+      if (!current) return;
+      const days = r.data ?? [];
+      setOpenDays(days);
+      if (r.error) setError(r.error);
+      // Start on the first day with times, unless the customer already chose one that still works.
+      setDate((chosen) => (days.includes(chosen) ? chosen : days[0] ?? ''));
+    });
+    return () => { current = false; };
+  }, [source, service, from, attempt]);
+
+  useEffect(() => {
     setSlots(null);
-    void source.getSlots(selectedService.id, selectedDate).then((r) => {
+    if (!service || !date) return;
+    let current = true;
+    void source.getSlots(service.id, date).then((r) => {
       if (!current) return;
       setSlots(r.data ?? []);
+      setTime((chosen) => (r.data?.includes(chosen) ? chosen : ''));
       if (r.error) setError(r.error);
     });
     return () => { current = false; };
-  }, [source, selectedService, selectedDate, slotsVersion]);
+  }, [source, service, date, attempt]);
 
-  const updatePerson = (index: number, change: Partial<Person>) =>
-    setPeople(people.map((p, i) => (i === index ? { ...p, ...change } : p)));
+  const goTo = (next: Step) => { setError(''); setStep(next); };
 
-  const goTo = (next: number) => { setError(''); setStep(next); };
+  // Each step is a new page to the customer, so start reading it from the top.
+  const shown = useRef(step);
+  useEffect(() => {
+    if (shown.current === step) return;
+    shown.current = step;
+    window.scrollTo(0, 0);
+    title.current?.focus({ preventScroll: true });
+  }, [step]);
+
+  const chooseService = (chosen: PublicService) => {
+    setService(chosen);
+    setFrom(startOfWeek(business!.today));
+    setDate('');
+    setTime('');
+    if (!chosen.pricePerPerson) setPeople([people[0]]);
+    goTo('time');
+  };
+  const showWeeks = (start: string) => { setError(''); setDate(''); setTime(''); setFrom(start); };
+  const updatePerson = (index: number, change: Partial<Person>) => setPeople(people.map((p, i) => (i === index ? { ...p, ...change } : p)));
 
   const handleBook = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isBooking) return;
     setIsBooking(true);
     setError('');
-    const r = await source.book({ serviceId: selectedService!.id, date: selectedDate, time: selectedTime, people });
-    setIsBooking(false);
-    if (!r.error) return setStep(4);
-    setError(r.error);
+    const r = await source.book({ serviceId: service!.id, date, time, people });
+    if (!r.error) { setIsBooking(false); return setStep('booked'); }
     // Someone else may have taken the time, so go back and show what is left.
-    const left = await source.getSlots(selectedService!.id, selectedDate);
-    if (left.data && !left.data.includes(selectedTime)) {
-      setSelectedTime('');
-      setSlotsVersion(v => v + 1);
-      setStep(2);
-    }
+    const left = await source.getSlots(service!.id, date);
+    setIsBooking(false);
+    setError(r.error);
+    if (left.data && !left.data.includes(time)) { setTime(''); setAttempt((n) => n + 1); setStep('time'); }
   };
 
-  const startAgain = () => {
-    setSelectedService(null); setSelectedDate(''); setSelectedTime(''); setSlots(null); setPeople([NOBODY]); goTo(1);
-  };
+  const startAgain = () => { setService(null); setDate(''); setTime(''); setPeople([NOBODY]); goTo('service'); };
 
-  if (loadError) return <Message title={loadError}>{onExit && <button onClick={onExit} className="underline p-3">Back to Halo</button>}</Message>;
+  if (loadError) return <Message title={loadError}>{onExit && <button onClick={onExit} className="btn btn-quiet">Back to Halo</button>}</Message>;
   if (!business) return <Message title="Loading..." />;
 
-  const total = selectedService ? selectedService.price * people.length : 0;
-  const inputClass = 'w-full p-4 bg-zinc-900 border border-zinc-700 text-white focus:border-orange-600 outline-none';
-  const labelClass = 'block text-xs font-bold text-zinc-400 mb-2 uppercase tracking-widest';
+  const heading = { ref: title, tabIndex: -1, style: { outline: 'none' } };
+  const exit = onExit && <button onClick={onExit} className="btn btn-quiet btn-small">Back to Halo</button>;
+  const problem = error && <p role="alert" className="mb-6 rounded-2xl bg-raise p-4 text-danger">{error}</p>;
+  const price = service && formatMoney(service.price);
+  const facts = service && `${service.durationMin} min, ${price}${service.pricePerPerson ? ' per person' : ''}`;
+  const back = (to: Step, text: string) => (
+    <div className="flex items-center justify-between h-16 pl-2 pr-5 md:px-0 md:h-auto">
+      <button type="button" onClick={() => goTo(to)} aria-label={`Back to ${text}`} className="row-press flex items-center gap-2 min-h-[44px] pl-3 pr-4 md:-ml-3 rounded-full text-dim text-[0.9375rem]">
+        <ArrowLeft className="w-5 h-5 text-ink" />{text}
+      </button>
+      {exit}
+    </div>
+  );
 
-  return (
-    <div className="min-h-screen bg-black flex flex-col items-center justify-center p-4 relative">
-       {/* Industrial decorative elements */}
-      <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-orange-600 to-black"></div>
-      <div className="absolute top-10 right-10 flex gap-2">
-           <div className="w-2 h-2 bg-zinc-800"></div>
-           <div className="w-2 h-2 bg-zinc-800"></div>
-           <div className="w-2 h-2 bg-orange-600"></div>
-      </div>
+  if (step === 'service') {
+    return (
+      <main className="dark min-h-dvh bg-page text-ink">
+        <div className="mx-auto max-w-xl px-5 pt-14 pb-12 md:pt-24 step-in">
+          {exit && <div className="mb-8">{exit}</div>}
+          <h1 {...heading} className="title-xl break-words">{business.name}</h1>
+          <p className="text-dim text-[1.0625rem] mt-3 mb-9">{business.services.length ? 'Choose a service to see open times.' : 'There is nothing to book here yet.'}</p>
+          {problem}
+          <ul className="group-list">
+            {business.services.map((s) => (
+              <li key={s.id}>
+                <button onClick={() => chooseService(s)} className="row-press flex w-full items-center gap-3 px-5 py-[18px] text-left">
+                  <span className="flex-1 min-w-0">
+                    <span className="heading block break-words">{s.name}</span>
+                    {s.description && <span className="note block mt-0.5 break-words">{s.description}</span>}
+                    <span className="block text-[0.9375rem] mt-1.5 tabular-nums">{s.durationMin} min</span>
+                  </span>
+                  <span className="text-right tabular-nums">
+                    <span className="block text-lg font-semibold">{formatMoney(s.price)}</span>
+                    {s.pricePerPerson && <span className="note block">per person</span>}
+                  </span>
+                  <ChevronRight className="w-5 h-5 text-dim shrink-0" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </main>
+    );
+  }
 
-      <div className="w-full max-w-2xl bg-zinc-950 border border-zinc-800 relative z-10">
-        
-        {/* Header */}
-        <div className="bg-zinc-900 border-b border-zinc-800 p-8 flex justify-between items-start">
-            <div>
-                <h1 className="text-3xl font-bold text-white uppercase tracking-wider">{business.name}</h1>
-                <p className="text-zinc-500 mt-1 uppercase text-xs tracking-widest">Book an appointment</p>
+  if (step === 'booked') {
+    return (
+      <main className="dark min-h-dvh bg-page text-ink flex flex-col mx-auto max-w-xl px-5 pt-24 pb-9">
+        <svg width="84" height="84" viewBox="0 0 84 84" fill="none" aria-hidden="true" className="mb-8">
+          <circle cx="42" cy="42" r="38" pathLength="1" className="stroke-accent ring-draw" strokeWidth="5" strokeLinecap="round" transform="rotate(-90 42 42)" />
+          <path d="M27 43.5l10.5 10.5L58 31.5" pathLength="1" className="tick-draw" stroke="#fff" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+        <h1 {...heading}>
+          <span className="block text-dim text-lg break-words">You're booked, {people[0].name.trim().split(/\s+/)[0]}</span>
+          <span className="block text-[2.625rem] leading-[1.1] font-bold tracking-[-0.028em] mt-2 tabular-nums">
+            {format(date, { weekday: 'long' })},<br />{format(date, { month: 'long', day: 'numeric' })}<br /><span className="text-accent">{formatTime(time)}</span>
+          </span>
+        </h1>
+        <p className="text-lg mt-7 break-words">{service!.name} at {business.name}</p>
+        <p className="text-dim tabular-nums">{service!.durationMin} min, {formatMoney(service!.price * people.length)}{people.length > 1 && ` for ${people.length} people`}</p>
+        <p className="text-dim mt-auto pt-14 pb-5">Save this page or take a screenshot to remember the time.</p>
+        <div className="flex flex-col gap-3 sm:flex-row">
+          <button onClick={startAgain} className="btn btn-quiet">Book another visit</button>
+          {onExit && <button onClick={onExit} className="btn btn-quiet">Back to Halo</button>}
+        </div>
+      </main>
+    );
+  }
+
+  if (step === 'details') {
+    return (
+      <form onSubmit={handleBook} className="dark min-h-dvh bg-page text-ink flex flex-col">
+        <main className="w-full max-w-xl mx-auto flex-1 md:pt-12 md:px-5">
+          {back('time', 'Times')}
+          <div className="px-5 pt-3 pb-8 md:px-0 step-in">
+            <h1 {...heading} className="title mb-6">Your details</h1>
+            {problem}
+            <div className="group-list flex items-start justify-between gap-4 px-5 py-4 mb-8">
+              <div className="min-w-0 tabular-nums">
+                <p className="font-semibold break-words">{service!.name}</p>
+                <p className="mt-0.5">{longDate(date)}</p>
+                <p>{formatTime(time)} to {formatTime(toTime(toMinutes(time) + service!.durationMin))}</p>
+              </div>
+              <div className="!border-0 text-right tabular-nums">
+                <p className="text-lg font-semibold">{formatMoney(service!.price * people.length)}</p>
+                {service!.pricePerPerson && <p className="note whitespace-nowrap">{people.length} × {price}</p>}
+              </div>
             </div>
-            {onExit && (
-              <button onClick={onExit} className="text-zinc-400 hover:text-white text-xs uppercase tracking-widest font-bold">
-                Back to Halo
-              </button>
-            )}
+            {people.map((person, i) => (
+              <fieldset key={i} className={i ? 'mt-9 min-w-0' : 'min-w-0'}>
+                {people.length > 1 && (
+                  <div className="flex items-center justify-between min-h-[44px] mb-3">
+                    <legend className="heading">Person {i + 1}</legend>
+                    {i > 0 && <button type="button" onClick={() => setPeople(people.filter((_, n) => n !== i))} className="btn btn-quiet btn-small">Remove</button>}
+                  </div>
+                )}
+                <label htmlFor={`name-${i}`} className="label">Name</label>
+                <input id={`name-${i}`} className="input mb-5" type="text" autoComplete={i ? 'off' : 'name'} required maxLength={100} value={person.name} onChange={(e) => updatePerson(i, { name: e.target.value })} />
+                <label htmlFor={`email-${i}`} className="label">Email{i > 0 && <span className="text-dim font-normal"> (optional)</span>}</label>
+                <input id={`email-${i}`} className="input mb-5" type="email" autoComplete={i ? 'off' : 'email'} required={i === 0} maxLength={254} value={person.email} onChange={(e) => updatePerson(i, { email: e.target.value })} />
+                <label htmlFor={`phone-${i}`} className="label">Phone<span className="text-dim font-normal"> (optional)</span></label>
+                <input id={`phone-${i}`} className="input" type="tel" autoComplete={i ? 'off' : 'tel'} maxLength={40} value={person.phone} onChange={(e) => updatePerson(i, { phone: e.target.value })} />
+              </fieldset>
+            ))}
+            {service!.pricePerPerson && <button type="button" onClick={() => setPeople([...people, NOBODY])} className="btn btn-quiet mt-7"><Plus className="w-5 h-5" />Add another person</button>}
+          </div>
+        </main>
+        <div className="glass sticky bottom-0 md:static md:bg-transparent md:backdrop-blur-none pb-[env(safe-area-inset-bottom)]">
+          <div className="max-w-xl mx-auto px-5 pt-3.5 pb-5 md:pb-16 flex flex-col gap-2.5">
+            <button type="submit" disabled={isBooking} className="btn w-full">{isBooking ? 'Booking...' : 'Confirm booking'}</button>
+            <p className="text-sm text-dim text-center">You won't be charged on this page.</p>
+          </div>
+        </div>
+      </form>
+    );
+  }
+
+  const weeks = Array.from({ length: DAYS_SHOWN }, (_, i) => addDays(from, i));
+  const lastDay = addDays(business.today, MAX_DAYS_AHEAD);
+  const firstShown = from < business.today ? business.today : from;
+  const ready = !!date && !!time;
+  return (
+    <div className="dark min-h-dvh bg-page text-ink flex flex-col">
+      <main className="w-full max-w-5xl mx-auto flex-1 md:grid md:grid-cols-[minmax(0,19rem)_minmax(0,1fr)] md:gap-20 md:px-8 md:pt-[72px] md:content-start">
+        <div>
+          {back('service', 'All services')}
+          <div className="px-5 pt-3 pb-6 md:px-0 step-in">
+            <p className="text-dim break-words mb-1.5 md:text-lg">{business.name}</p>
+            <h1 {...heading} className="title break-words">{service!.name}</h1>
+            <p className="text-dim tabular-nums mt-2">{facts}</p>
+          </div>
         </div>
 
-        {/* Content */}
-        <div className="p-8">
-            {error && <p role="alert" className="mb-6 p-4 bg-red-950 border border-red-800 text-red-200 text-sm">{error}</p>}
-            {step === 1 && (
-                <div className="animate-fade-in">
-                    <div className="flex items-center gap-4 mb-8">
-                         <div className="w-8 h-8 bg-orange-600 text-black font-bold flex items-center justify-center">1</div>
-                         <h2 className="text-xl font-bold text-white uppercase tracking-wide">Select Service</h2>
+        <div className="px-5 pb-8 md:px-0 step-in">
+          {problem}
+          <div className="flex items-center justify-between mb-1.5 -mr-2.5">
+            <h2 className="heading" aria-live="polite">{monthsShown(firstShown, weeks[DAYS_SHOWN - 1])}</h2>
+            <div className="flex">
+              <button type="button" aria-label="Earlier dates" className="btn-icon !text-ink" disabled={from <= business.today} onClick={() => showWeeks(addDays(from, -DAYS_SHOWN))}><ChevronLeft className="w-6 h-6" /></button>
+              <button type="button" aria-label="Later dates" className="btn-icon !text-ink" disabled={addDays(from, DAYS_SHOWN) > lastDay} onClick={() => showWeeks(addDays(from, DAYS_SHOWN))}><ChevronRight className="w-6 h-6" /></button>
+            </div>
+          </div>
+          <div className="grid grid-cols-7 gap-1 tabular-nums" aria-busy={!openDays}>
+            {weeks.map((d) => {
+              const open = !!openDays?.includes(d);
+              return (
+                <button
+                  key={d} type="button" disabled={!open} aria-pressed={d === date} aria-label={open || !openDays ? longDate(d) : `${longDate(d)}, no times`}
+                  onClick={() => { setError(''); setDate(d); }}
+                  className={`choice flex-col min-w-0 min-h-[64px] !rounded-2xl text-[0.8125rem] leading-tight ${open ? '' : '!bg-transparent !font-normal text-off'}`}
+                >
+                  <span className={open && d !== date ? 'text-dim' : ''}>{format(d, { weekday: 'short' })}</span>
+                  <span className={`text-lg ${open ? 'font-semibold' : ''}`}>{Number(d.slice(8))}</span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="note mt-3 mb-6">Times are in {zoneName(business.timezone)}.</p>
+
+          {(!openDays || (date && !slots)) && <p role="status" className="text-dim">Checking times...</p>}
+          {openDays?.length === 0 && <p role="status">No times left in these two weeks. Try later dates.</p>}
+          {slots && date && (
+            <div role="group" aria-label={`Times on ${longDate(date)}`}>
+              {slots.length === 0 && <p role="status">No times left on this day. Please try another date.</p>}
+              {PARTS_OF_DAY.map((part) => {
+                const times = slots.filter((t) => t >= part.from && t < part.to);
+                return times.length > 0 && (
+                  <section key={part.name} className="mb-6">
+                    <h3 className="font-semibold mb-2.5">{part.name}</h3>
+                    <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 tabular-nums">
+                      {times.map((t) => <button key={t} type="button" aria-pressed={time === t} onClick={() => setTime(t)} className="choice text-[0.9375rem]">{formatTime(t)}</button>)}
                     </div>
-                    
-                    <div className="grid grid-cols-1 gap-4">
-                        {business.services.map(service => (
-                            <button
-                                key={service.id}
-                                onClick={() => { 
-                                  setSelectedService(service);
-                                  setSelectedTime('');
-                                  setPeople([people[0]]);
-                                  goTo(2);
-                                }}
-                                className="w-full text-left p-6 border border-zinc-800 bg-zinc-900 hover:border-orange-600 hover:bg-zinc-800 transition-all group relative overflow-hidden"
-                            >
-                                <div className="flex justify-between items-center relative z-10">
-                                    <span className="font-bold text-lg text-white group-hover:text-orange-500 uppercase tracking-wide">{service.name}</span>
-                                    <span className="font-mono text-zinc-400 group-hover:text-white">${service.price}</span>
-                                </div>
-                                <p className="text-sm text-zinc-500 mt-2 font-mono group-hover:text-zinc-400">// {service.durationMin} MIN</p>
-                                <div className="absolute bottom-0 right-0 w-0 h-[2px] bg-orange-600 transition-all group-hover:w-full"></div>
-                            </button>
-                        ))}
-                    </div>
-                </div>
-            )}
+                  </section>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </main>
 
-            {step === 2 && (
-                <div className="animate-fade-in">
-                    <button onClick={() => goTo(1)} className="text-xs text-zinc-500 hover:text-white mb-8 flex items-center gap-2 uppercase tracking-widest font-bold">
-                        <ArrowLeft className="w-4 h-4" /> Back
-                    </button>
-                    
-                     <div className="flex items-center gap-4 mb-8">
-                         <div className="w-8 h-8 bg-orange-600 text-black font-bold flex items-center justify-center">2</div>
-                         <h2 className="text-xl font-bold text-white uppercase tracking-wide">Date & Time</h2>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-8">
-                         <div>
-                            <label htmlFor="date" className={labelClass}>Select Date</label>
-                            <input
-                                id="date"
-                                type="date"
-                                min={business.today}
-                                max={lastBookableDay(business.today)}
-                                value={selectedDate}
-                                className="w-full p-4 bg-zinc-900 border border-zinc-700 text-white focus:border-orange-600 outline-none appearance-none uppercase font-mono"
-                                onChange={(e) => { setError(''); setSelectedTime(''); setSelectedDate(e.target.value); }}
-                            />
-                        </div>
-                        {selectedDate && (
-                            <div>
-                                <p className={labelClass}>Select Time</p>
-                                {!slots && <p role="status" className="text-zinc-400 text-sm">Checking times...</p>}
-                                {slots?.length === 0 && <p role="status" className="text-zinc-400 text-sm">No times left on this day. Please try another date.</p>}
-                                <div className="grid grid-cols-2 gap-2">
-                                    {slots?.map(time => (
-                                        <button
-                                            key={time}
-                                            aria-pressed={selectedTime === time}
-                                            onClick={() => setSelectedTime(time)}
-                                            className={`p-3 text-sm font-bold font-mono transition-colors border ${
-                                                selectedTime === time 
-                                                ? 'bg-orange-600 text-black border-orange-600' 
-                                                : 'bg-zinc-900 text-zinc-400 border-zinc-800 hover:border-zinc-600'
-                                            }`}
-                                        >
-                                            {formatTime(time)}
-                                        </button>
-                                    ))}
-                                </div>
-                            </div>
-                        )}
-                    </div>
-
-                    <button 
-                        disabled={!selectedDate || !selectedTime}
-                        onClick={() => goTo(3)}
-                        className="w-full bg-white text-black py-4 font-bold hover:bg-zinc-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed uppercase tracking-widest flex items-center justify-center gap-2"
-                    >
-                        Next Step <ArrowRight className="w-4 h-4"/>
-                    </button>
-                </div>
-            )}
-
-            {step === 3 && (
-                <form onSubmit={handleBook} className="animate-fade-in">
-                    <button type="button" onClick={() => goTo(2)} className="text-xs text-zinc-500 hover:text-white mb-8 flex items-center gap-2 uppercase tracking-widest font-bold">
-                        <ArrowLeft className="w-4 h-4" /> Back
-                    </button>
-
-                     <div className="flex items-center gap-4 mb-8">
-                         <div className="w-8 h-8 bg-orange-600 text-black font-bold flex items-center justify-center">3</div>
-                         <h2 className="text-xl font-bold text-white uppercase tracking-wide">Finalize</h2>
-                    </div>
-                    
-                    <div className="space-y-6 mb-8">
-                        {people.map((person, index) => (
-                          <fieldset key={index} className={people.length > 1 ? 'border border-zinc-800 p-4 bg-zinc-900/50' : ''}>
-                            {people.length > 1 && (
-                              <div className="flex justify-between items-center mb-4">
-                                <legend className="text-sm font-bold text-white uppercase tracking-wider">Person {index + 1}</legend>
-                                {index > 0 && (
-                                  <button type="button" onClick={() => setPeople(people.filter((_, i) => i !== index))} className="text-xs text-red-400 hover:text-red-300 uppercase tracking-wider">
-                                    Remove
-                                  </button>
-                                )}
-                              </div>
-                            )}
-                            <div className="space-y-4">
-                              <div>
-                                <label htmlFor={`name-${index}`} className={labelClass}>Full Name</label>
-                                <input id={`name-${index}`} type="text" autoComplete={index ? 'off' : 'name'} required maxLength={100} className={inputClass} value={person.name} onChange={e => updatePerson(index, { name: e.target.value })} />
-                              </div>
-                              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                <div>
-                                  <label htmlFor={`email-${index}`} className={labelClass}>Email{index > 0 && ' (optional)'}</label>
-                                  <input id={`email-${index}`} type="email" autoComplete={index ? 'off' : 'email'} required={index === 0} maxLength={254} className={inputClass} value={person.email} onChange={e => updatePerson(index, { email: e.target.value })} />
-                                </div>
-                                <div>
-                                  <label htmlFor={`phone-${index}`} className={labelClass}>Phone (optional)</label>
-                                  <input id={`phone-${index}`} type="tel" autoComplete={index ? 'off' : 'tel'} maxLength={40} className={inputClass} value={person.phone} onChange={e => updatePerson(index, { phone: e.target.value })} />
-                                </div>
-                              </div>
-                            </div>
-                          </fieldset>
-                        ))}
-                        {selectedService?.pricePerPerson && (
-                          <button
-                            type="button"
-                            onClick={() => setPeople([...people, NOBODY])}
-                            className="w-full py-3 border-2 border-dashed border-zinc-700 text-zinc-400 hover:border-orange-600 hover:text-orange-600 transition-colors uppercase tracking-widest text-xs font-bold"
-                          >
-                            + Add another person
-                          </button>
-                        )}
-                    </div>
-
-                    <div className="bg-zinc-900 border border-zinc-800 p-6 mb-8">
-                        <h3 className="font-bold text-white uppercase tracking-wider mb-4 border-b border-zinc-800 pb-2">Booking Summary</h3>
-                        <div className="space-y-2">
-                             <div className="flex justify-between">
-                                <span className="text-zinc-500 text-sm">Service</span>
-                                <span className="text-white font-bold uppercase">{selectedService?.name}</span>
-                             </div>
-                             <div className="flex justify-between">
-                                <span className="text-zinc-500 text-sm">Date</span>
-                                <span className="text-white">{longDate(selectedDate)}</span>
-                             </div>
-                             <div className="flex justify-between">
-                                <span className="text-zinc-500 text-sm">Time</span>
-                                <span className="text-white font-mono">{formatTime(selectedTime)}</span>
-                             </div>
-                             <div className="flex justify-between pt-4 border-t border-zinc-800 mt-2">
-                                <span className="text-white font-bold uppercase">Total</span>
-                                <span className="text-orange-500 font-mono font-bold">
-                                  ${total.toFixed(2)}
-                                  {people.length > 1 && ` (${people.length} × $${selectedService?.price})`}
-                                </span>
-                             </div>
-                        </div>
-                    </div>
-
-                    <button 
-                        type="submit"
-                        disabled={isBooking}
-                        className="w-full bg-orange-600 text-black py-4 font-bold hover:bg-orange-500 transition-colors shadow-[0_0_20px_rgba(234,88,12,0.3)] uppercase tracking-widest"
-                    >
-                        {isBooking ? 'Booking...' : 'Confirm Booking'}
-                    </button>
-                </form>
-            )}
-
-            {step === 4 && (
-                <div className="text-center py-12 animate-fade-in">
-                    <div className="w-20 h-20 border-2 border-orange-600 rounded-full flex items-center justify-center mx-auto mb-6">
-                        <CheckCircle className="w-10 h-10 text-orange-600" />
-                    </div>
-                    <h2 className="text-3xl font-bold text-white uppercase tracking-wider mb-4">Confirmed</h2>
-                    <p className="text-zinc-300 mb-2">{selectedService?.name} at {business.name}</p>
-                    <p className="text-white font-bold mb-8">{selectedDate && longDate(selectedDate)}, {formatTime(selectedTime)}</p>
-                    <p className="text-sm text-zinc-400 mb-10">You're on the calendar. Save this page or take a screenshot to remember the time.</p>
-
-                    <button onClick={startAgain} className="text-white font-bold uppercase tracking-widest text-xs hover:text-orange-600 border-b border-white hover:border-orange-600 pb-1 transition-all">
-                        Book Another
-                    </button>
-                </div>
-            )}
-
+      <div className="glass sticky bottom-0 pb-[env(safe-area-inset-bottom)]">
+        <div className="max-w-5xl mx-auto px-5 pt-3.5 pb-5 md:px-8 flex items-center justify-between md:justify-end gap-6 min-h-[88px]">
+          <div className="tabular-nums" aria-live="polite">
+            {ready ? <><p className="font-semibold">{shortDate(date)}</p><p className="note">{formatTime(time)}</p></> : <p className="note">Choose a time</p>}
+          </div>
+          <button type="button" disabled={!ready} onClick={() => goTo('details')} className="btn px-8">Continue</button>
         </div>
       </div>
     </div>

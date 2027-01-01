@@ -1,0 +1,116 @@
+/** Every screen in the journey, on a phone and a computer, held to the same rules for reading and tapping. */
+import { AxeBuilder } from '@axe-core/playwright';
+import type { Page } from 'playwright-core';
+import { afterAll, beforeAll, expect, test } from 'vitest';
+import { goTo, startSite, type Site } from './support/browser';
+
+const NOW = new Date('2027-01-05T10:20:00'); // A Tuesday morning
+const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+let site: Site;
+beforeAll(async () => { site = await startSite(); site.halo.setNow(NOW.toISOString()); });
+afterAll(() => site?.close());
+
+const visit = (id: string, clientName: string, time: string, o: object = {}) => ({ id, clientId: id, clientName, serviceId: 'piano', date: '2027-01-05', time, status: 'CONFIRMED', ...o });
+const busyDay = () => [
+  visit('a', 'Sarah Chen', '09:00'), visit('b', 'Emily Park', '11:00'), visit('m', 'Staff sync-up', '13:00', { serviceId: 'EVENT', eventType: 'MEETING', notes: 'Bring the plan' }),
+  visit('c', 'Bartholomew Featherstonehaugh-Cholmondeley', '14:00', { status: 'PENDING' }), visit('x', 'Lunch', '12:00', { status: 'BLOCKED', serviceId: 'BLOCK' }),
+  visit('d', 'Done Dana', '08:00', { status: 'COMPLETED' }), visit('e', 'Cancelled Carl', '16:00', { status: 'CANCELLED' }),
+  visit('p', 'Past Pat', '10:00', { date: '2027-01-04' }), visit('w', 'Weekly Wes', '14:00', { date: '2026-12-30', recurrence: { frequency: 'WEEKLY', interval: 1 } }),
+];
+
+/** `only` limits the accessibility check to one part, such as an open menu that blocks everything behind it. */
+async function check(page: Page, name: string, only = 'html') {
+  await page.clock.runFor(1000);
+  // Colours are only right once movement has finished
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().endTime !== Infinity).map((a) => a.finished.catch(() => null))));
+  const axe = await new AxeBuilder({ page: page as never }).include(only).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+  const found = await page.evaluate(() => {
+    const seen = (e: Element) => { const r = e.getBoundingClientRect(); return e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && r.width > 1 && r.height > 1; };
+    const scope = document.querySelector('dialog[open]') ?? document.body;
+    const words = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
+    const small: string[] = [];
+    while (words.nextNode()) {
+      const e = words.currentNode.parentElement!;
+      if (words.currentNode.textContent!.trim() && seen(e) && parseFloat(getComputedStyle(e).fontSize) < 12) small.push(words.currentNode.textContent!.trim());
+    }
+    const tiny = [...scope.querySelectorAll('button,a,select,textarea,input:not([type=radio]):not([type=checkbox])')].filter(seen)
+      .map((e) => { const r = e.getBoundingClientRect(); return { what: e.getAttribute('aria-label') || e.textContent, w: Math.round(r.width), h: Math.round(r.height) }; })
+      .filter((t) => t.h < 44 || t.w < 44);
+    const zooms = [...scope.querySelectorAll('input:not([type=radio]):not([type=checkbox]),select,textarea')].filter((e) => seen(e) && parseFloat(getComputedStyle(e).fontSize) < 16).length;
+    return { small, tiny, zooms, overflow: Math.max(0, document.documentElement.scrollWidth - innerWidth) };
+  });
+  expect({ name, axe: axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html.slice(0, 120)).join(' | ')}`), ...found })
+    .toEqual({ name, axe: [], small: [], tiny: [], zooms: 0, overflow: 0 });
+}
+
+for (const phone of [true, false]) {
+  const where = phone ? 'phone' : 'computer';
+
+  test.concurrent(`booking on a ${where}`, async () => {
+    const owner = await site.newOwner({ appointments: busyDay() }, { timezone, workingHours: { start: '09:00', end: '18:00' } });
+    const { body: { slug } } = await site.halo.call('POST', '/api/booking-link', { cookie: owner.cookie });
+    const page = await site.open(`/book/${slug}`, { phone, at: NOW });
+    await page.getByRole('heading', { name: 'Harmony Studio' }).waitFor();
+    await check(page, 'choose a service');
+    await page.getByRole('button', { name: /Group Workshop/ }).click();
+    await page.getByRole('button', { name: 'Wednesday, January 6' }).click();
+    await page.getByRole('button', { name: '9:00 AM' }).click();
+    await page.getByText('Wed, Jan 6').waitFor();
+    await check(page, 'choose a time');
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: 'Add another person' }).click();
+    await check(page, 'your details');
+    await page.getByLabel('Name').first().fill('Jane Doe');
+    await page.getByLabel('Email').first().fill('jane@example.com');
+    await page.getByLabel('Name').nth(1).fill('Bo');
+    await page.getByRole('button', { name: 'Confirm booking' }).click();
+    await page.getByRole('heading', { name: /you're booked/i }).waitFor();
+    await check(page, 'booked');
+  }, 60_000);
+
+  test.concurrent(`rating on a ${where}`, async () => {
+    const owner = await site.newOwner({ appointments: [visit('r', 'Jane', '09:00', { status: 'COMPLETED' })] }, { timezone, staff: [{ id: 's', name: 'Sam' }] });
+    const { body: { path } } = await site.halo.call('POST', '/api/appointments/r/rating-request', { cookie: owner.cookie });
+    const page = await site.open(path, { phone, at: NOW });
+    await page.getByRole('heading', { name: /how was your piano lesson/i }).waitFor();
+    await page.locator('label', { has: page.getByRole('radio', { name: '4 stars' }) }).click();
+    await page.getByText('Very good').waitFor();
+    await page.getByLabel(/who looked after you/i).selectOption('Sam');
+    await check(page, 'rate the visit');
+  }, 60_000);
+
+  for (const themePreference of ['dark', 'light']) {
+    test.concurrent(`the owner's day and calendar on a ${where}, ${themePreference}`, async () => {
+      const owner = await site.newOwner({ appointments: busyDay() }, { timezone, themePreference, workingHours: { start: '09:00', end: '18:00' } });
+      const page = await site.open('/', { phone, at: NOW });
+      await site.signIn(page, owner.email);
+      await page.getByText('In 40 minutes').waitFor();
+      await page.getByText('Free until 11:00').waitFor();
+      await check(page, 'today');
+      await page.getByRole('button', { name: 'Options for Emily Park' }).click();
+      await page.getByRole('menuitem', { name: 'Edit' }).waitFor();
+      await check(page, 'menu', '[role=menu]');
+      await page.getByRole('menuitem', { name: 'Edit' }).click();
+      await page.getByRole('dialog').waitFor();
+      await check(page, 'edit');
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: 'Past', exact: true }).click();
+      await page.getByText('Past Pat').waitFor();
+      await check(page, 'past');
+      await goTo(page, 'Calendar');
+      await page.getByRole('heading', { name: 'January 2027' }).waitFor();
+      await check(page, 'month');
+      await page.getByRole('button', { name: /^Staff sync-up/ }).click();
+      await page.getByRole('dialog').getByText('Bring the plan').waitFor();
+      await check(page, 'details');
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: 'Week', exact: true }).click();
+      await check(page, 'week');
+      await page.getByRole('button', { name: 'Add', exact: true }).click();
+      await page.getByRole('dialog').getByLabel('Repeats').check();
+      await check(page, 'add');
+    }, 60_000);
+  }
+}
+
+test('no page crashed along the way', () => { expect(site.problems).toEqual([]); });

@@ -23,9 +23,19 @@ import { AppSnapshot } from './services/snapshotMigration';
 import { createBookingLink, requestRating } from './services/apiService';
 import { addBooking, publicBusiness } from './shared/booking';
 import { appointmentPrice, earnings } from './shared/money';
-import { appointmentsOn, availableSlots } from './shared/scheduling';
-import { LayoutDashboard, Users, Calendar as CalendarIcon, Settings, Briefcase, Sparkles, Globe, LogIn, LogOut, X as XIcon, HardDrive, Play, BookOpen } from 'lucide-react';
+import { appointmentsOn, availableSlots, openDays } from './shared/scheduling';
+import { LayoutDashboard, Users, Calendar as CalendarIcon, Settings, Briefcase, Sparkles, Globe, LogOut, HardDrive, BookOpen } from 'lucide-react';
 import { toLocalDateStr } from './constants';
+
+/** `short` is for the phone's bar, where six labels share one row. */
+const SCREENS = [
+  { view: ViewState.DASHBOARD, name: 'Today', icon: LayoutDashboard },
+  { view: ViewState.CLIENTS, name: 'Clients', icon: Users },
+  { view: ViewState.CALENDAR, name: 'Calendar', icon: CalendarIcon },
+  { view: ViewState.MY_BUSINESS, name: 'My Business', short: 'Business', icon: Briefcase },
+  { view: ViewState.SAVE_POINTS, name: 'Save Points', short: 'Saves', icon: HardDrive },
+  { view: ViewState.SETTINGS, name: 'Settings', icon: Settings },
+];
 
 const App: React.FC = () => {
   // Use auth context instead of local state to prevent auth loops
@@ -34,13 +44,11 @@ const App: React.FC = () => {
   const [currentView, setCurrentView] = useState<ViewState>(ViewState.DASHBOARD);
   const [selectedClient, setSelectedClient] = useState<Client | null>(null);
   const [linkCopied, setLinkCopied] = useState(false);
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [, startTransition] = useTransition();
   const notifiedEventKeysRef = useRef<Set<string>>(new Set());
 
   // Navigate to a view without blocking the main thread (fixes INP on nav buttons)
   const navigateTo = useCallback((view: ViewState) => {
-    setIsMobileMenuOpen(false);
     startTransition(() => {
       setCurrentView(view);
     });
@@ -337,6 +345,10 @@ const App: React.FC = () => {
   // The demo books into the example data. Everyone else uses the same page and server rules as their customers.
   const demoBooking = useMemo<BookingSource>(() => ({
     getBusiness: async () => ({ data: publicBusiness(businessProfile, new Date()) }),
+    getOpenDays: async (serviceId, from) => {
+      const service = businessProfile.services.find(s => s.id === serviceId)!;
+      return { data: openDays({ business: businessProfile, appointments, service, from, now: new Date() }) };
+    },
     getSlots: async (serviceId, date) => {
       const service = businessProfile.services.find(s => s.id === serviceId)!;
       return { data: availableSlots({ business: businessProfile, appointments, service, date, now: new Date() }) };
@@ -359,11 +371,9 @@ const App: React.FC = () => {
   const isLoadingData = isAuthenticated && status === 'loading';
   if (authLoading || isLoadingData) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-zinc-50 dark:bg-black">
-        <div className="text-center">
-          <div className="w-12 h-12 border-4 border-orange-600 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-          <p className="text-zinc-500 dark:text-zinc-400 uppercase tracking-wider text-sm">{authLoading ? 'Authenticating...' : 'Loading your data...'}</p>
-        </div>
+      <div role="status" className="min-h-dvh flex flex-col items-center justify-center gap-4 bg-page text-dim">
+        <div className="w-9 h-9 border-[3px] border-brand border-t-transparent rounded-full animate-spin" />
+        <p>{authLoading ? 'Signing you in...' : 'Loading your day...'}</p>
       </div>
     );
   }
@@ -371,11 +381,11 @@ const App: React.FC = () => {
   // 3. Never show an empty business when loading failed: it looks like everything was deleted
   if (isAuthenticated && status === 'load-failed') {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-zinc-50 dark:bg-black p-6">
+      <div className="min-h-dvh flex items-center justify-center bg-page text-ink p-6">
         <div className="text-center max-w-sm" role="alert">
-          <h1 className="text-xl font-bold mb-2">We couldn't load your data</h1>
-          <p className="text-zinc-600 dark:text-zinc-400 mb-6">Your data is safe and nothing has been changed. Check your connection and try again.</p>
-          <button onClick={() => void sync.current?.load()} className="px-6 py-3 bg-orange-600 text-black font-bold">Try again</button>
+          <h1 className="heading mb-2">We couldn't load your data</h1>
+          <p className="text-dim mb-6">Your data is safe and nothing has been changed. Check your connection and try again.</p>
+          <button onClick={() => void sync.current?.load()} className="btn">Try again</button>
         </div>
       </div>
     );
@@ -390,6 +400,7 @@ const App: React.FC = () => {
             business={businessProfile} 
             onUpdateAppointment={handleUpdateAppointment}
             onAddAppointment={handleAddAppointment}
+            onRemoveAppointment={handleRemoveAppointment}
         />;
 
       case ViewState.SETTINGS:
@@ -461,7 +472,6 @@ const App: React.FC = () => {
             appointments={appointments}
             bonusEntries={bonusEntries}
             ratings={ratings}
-            onViewAllAppointments={() => navigateTo(ViewState.CLIENTS)} 
             onUpdateAppointment={handleUpdateAppointment}
             onAddAppointment={handleAddAppointment}
             onRemoveAppointment={handleRemoveAppointment}
@@ -470,271 +480,73 @@ const App: React.FC = () => {
     }
   };
 
-  // Admin Layout (Only renders if authenticated)
+  const openScreen = (view: ViewState) => {
+    if (view === ViewState.CLIENTS) setSelectedClient(null);
+    navigateTo(view);
+    window.scrollTo(0, 0);
+  };
+  // Today and the calendar set their own spacing, edge to edge on phones
+  const ownSpacing = currentView === ViewState.DASHBOARD || currentView === ViewState.CALENDAR;
+  const logo = businessProfile.avatarUrl
+    ? <img src={businessProfile.avatarUrl} alt="" className="w-10 h-10 rounded-[10px] object-cover" />
+    : <span className="w-10 h-10 flex items-center justify-center bg-brand rounded-[10px]"><HaloLogo size={32} /></span>;
+
   return (
-    <div className="min-h-screen flex font-sans text-zinc-900 dark:text-white bg-zinc-50 dark:bg-black transition-colors duration-300">
-      {/* Mobile Menu Overlay */}
-      {isMobileMenuOpen && (
-        <div 
-          className="fixed inset-0 bg-black/50 z-40 lg:hidden"
-          onClick={() => setIsMobileMenuOpen(false)}
-        />
-      )}
-
-      {/* Sidebar */}
-      <aside className={`w-72 lg:w-72 bg-white dark:bg-zinc-950 border-r border-zinc-200 dark:border-zinc-800 flex flex-col fixed h-full z-30 transition-all duration-300 ${
-        isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
-      }`}>
-        <div className="p-4 lg:p-8 flex items-center justify-between gap-3">
-          <button
-            onClick={() => navigateTo(ViewState.DASHBOARD)}
-            className="flex items-center gap-3 hover:opacity-80 transition-opacity"
-          >
-            {businessProfile.avatarUrl ? (
-              <img src={businessProfile.avatarUrl} alt="Logo" className="w-10 h-10 rounded-sm object-cover" />
-            ) : (
-              <div className="w-10 h-10 flex items-center justify-center bg-orange-600 rounded-sm">
-                <HaloLogo size={40} className="flex-shrink-0" />
-              </div>
-            )}
-            <span className="font-bold text-2xl uppercase tracking-widest hidden lg:block dark:text-white text-zinc-900">Halo</span>
-          </button>
-          <button
-            onClick={() => setIsMobileMenuOpen(false)}
-            className="lg:hidden text-zinc-500 hover:text-zinc-900 dark:hover:text-white"
-          >
-            <XIcon className="w-6 h-6" />
-          </button>
-        </div>
-
-        <nav className="flex-1 mt-4 lg:mt-8 px-2 lg:px-4 space-y-1 lg:space-y-2">
-          <button 
-            onClick={() => navigateTo(ViewState.DASHBOARD)}
-            className={`w-full flex items-center gap-3 lg:gap-4 p-3 lg:p-4 transition-all duration-200 border-l-2 ${currentView === ViewState.DASHBOARD ? 'border-orange-600 bg-zinc-50 dark:bg-zinc-900 text-zinc-900 dark:text-white' : 'border-transparent text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-50 dark:hover:bg-zinc-900'}`}
-          >
-            <LayoutDashboard className="w-5 h-5 flex-shrink-0" />
-            <span className="font-medium uppercase tracking-wide text-sm">Dashboard</span>
-          </button>
-          
-          <button 
-            onClick={() => { setSelectedClient(null); navigateTo(ViewState.CLIENTS); }}
-            className={`w-full flex items-center gap-3 lg:gap-4 p-3 lg:p-4 transition-all duration-200 border-l-2 ${currentView === ViewState.CLIENTS ? 'border-orange-600 bg-zinc-50 dark:bg-zinc-900 text-zinc-900 dark:text-white' : 'border-transparent text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-50 dark:hover:bg-zinc-900'}`}
-          >
-            <Users className="w-5 h-5 flex-shrink-0" />
-            <span className="font-medium uppercase tracking-wide text-sm">Clients</span>
-          </button>
-
-          <button 
-            onClick={() => navigateTo(ViewState.CALENDAR)}
-            className={`w-full flex items-center gap-3 lg:gap-4 p-3 lg:p-4 transition-all duration-200 border-l-2 ${currentView === ViewState.CALENDAR ? 'border-orange-600 bg-zinc-50 dark:bg-zinc-900 text-zinc-900 dark:text-white' : 'border-transparent text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-50 dark:hover:bg-zinc-900'}`}
-          >
-            <CalendarIcon className="w-5 h-5 flex-shrink-0" />
-            <span className="font-medium uppercase tracking-wide text-sm">Calendar</span>
-          </button>
-          
-          <button 
-            onClick={() => navigateTo(ViewState.MY_BUSINESS)}
-            className={`w-full flex items-center gap-3 lg:gap-4 p-3 lg:p-4 transition-all duration-200 border-l-2 ${currentView === ViewState.MY_BUSINESS ? 'border-orange-600 bg-zinc-50 dark:bg-zinc-900 text-zinc-900 dark:text-white' : 'border-transparent text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-50 dark:hover:bg-zinc-900'}`}
-          >
-            <Briefcase className="w-5 h-5 flex-shrink-0" />
-            <span className="font-medium uppercase tracking-wide text-sm">My Business</span>
-          </button>
-
-          <button 
-            onClick={() => navigateTo(ViewState.SAVE_POINTS)}
-            className={`w-full flex items-center gap-3 lg:gap-4 p-3 lg:p-4 transition-all duration-200 border-l-2 ${currentView === ViewState.SAVE_POINTS ? 'border-orange-600 bg-zinc-50 dark:bg-zinc-900 text-zinc-900 dark:text-white' : 'border-transparent text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-50 dark:hover:bg-zinc-900'}`}
-          >
-            <HardDrive className="w-5 h-5 flex-shrink-0" />
-            <span className="font-medium uppercase tracking-wide text-sm">Save Points</span>
-          </button>
-
-          <button 
-            onClick={() => navigateTo(ViewState.SETTINGS)}
-            className={`w-full flex items-center gap-3 lg:gap-4 p-3 lg:p-4 transition-all duration-200 border-l-2 ${currentView === ViewState.SETTINGS ? 'border-orange-600 bg-zinc-50 dark:bg-zinc-900 text-zinc-900 dark:text-white' : 'border-transparent text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-50 dark:hover:bg-zinc-900'}`}
-          >
-            <Settings className="w-5 h-5 flex-shrink-0" />
-            <span className="font-medium uppercase tracking-wide text-sm">Settings</span>
-          </button>
+    <div className={`min-h-dvh font-sans text-zinc-900 dark:text-white ${ownSpacing ? 'bg-page' : 'bg-zinc-50 dark:bg-black'}`}>
+      <aside className="hidden lg:flex flex-col fixed inset-y-0 left-0 z-30 w-60 px-3 pt-7 pb-6 bg-raise overflow-y-auto">
+        <button onClick={() => openScreen(ViewState.DASHBOARD)} className="row-press flex items-center gap-3 px-3 py-1.5 mb-5 rounded-xl text-ink">
+          {logo}<span className="text-xl font-bold tracking-[-0.014em]">Halo</span>
+        </button>
+        <nav aria-label="Main" className="space-y-0.5">
+          {SCREENS.map(({ view, name, icon: Icon }) => {
+            const on = currentView === view;
+            return (
+              <button key={view} onClick={() => openScreen(view)} aria-current={on ? 'page' : undefined} className={`row-press w-full flex items-center gap-3 min-h-[46px] px-3.5 rounded-xl text-[0.9375rem] font-medium ${on ? 'bg-quiet text-ink' : 'text-dim'}`}>
+                <Icon className={`w-5 h-5 shrink-0 ${on ? 'text-accent' : ''}`} />{name}
+              </button>
+            );
+          })}
         </nav>
-
-        {/* Public Booking Actions */}
-        <div className="p-4 lg:p-6 border-t border-zinc-200 dark:border-zinc-800 space-y-2 lg:space-y-3">
-             <button 
-                onClick={handleOpenBookingPage}
-                className="w-full flex items-center justify-center lg:justify-start gap-3 p-3 bg-orange-600 text-black hover:bg-white transition-colors uppercase font-bold text-xs tracking-widest shadow-lg"
-             >
-                <Globe className="w-4 h-4 flex-shrink-0" />
-                <span>Order Page</span>
-            </button>
-        </div>
+        <button onClick={handleOpenBookingPage} className="btn mt-auto"><Globe className="w-5 h-5" />Booking page</button>
       </aside>
 
-
-      {/* Mobile Logo Button (Top Left) */}
-      <button
-        onClick={() => navigateTo(ViewState.DASHBOARD)}
-        className="lg:hidden fixed top-4 left-4 z-30 w-10 h-10 flex items-center justify-center hover:opacity-80 transition-opacity bg-orange-600 rounded-sm"
-      >
-        <HaloLogo size={32} />
-      </button>
-
-      {/* Main Content Area */}
-      <main className="flex-1 lg:ml-72 bg-zinc-50 dark:bg-black min-h-screen relative overflow-auto transition-colors duration-300 pt-16 lg:pt-0 pb-20 lg:pb-0">
-         {/* Background accent element */}
-         <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-orange-600/5 blur-[150px] pointer-events-none"></div>
-         
-         {/* Top Right Actions */}
-         <div className="fixed lg:absolute top-4 right-4 z-30">
-           {isAuthenticated ? (
-             <div className="flex items-center gap-3">
-               {businessProfile.email && businessProfile.email !== 'demo@halo.app' && (
-                 <span className="hidden md:block text-sm text-zinc-500 dark:text-zinc-400 uppercase tracking-wide">
-                   {businessProfile.email}
-                 </span>
-               )}
-               <button
-                 onClick={() => setShowOnboarding(true)}
-                 className="flex items-center gap-2 px-3 lg:px-4 py-2 bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors uppercase text-xs font-bold tracking-widest border border-zinc-200 dark:border-zinc-700"
-                 title="Tutorial"
-               >
-                 <BookOpen className="w-4 h-4 flex-shrink-0" />
-                 <span className="hidden sm:inline">Tutorial</span>
-               </button>
-               <button
-                 onClick={handleLogout}
-                 className="flex items-center gap-2 px-3 lg:px-4 py-2 bg-zinc-900 dark:bg-zinc-800 text-white hover:bg-zinc-800 dark:hover:bg-zinc-700 transition-colors uppercase text-xs font-bold tracking-widest border border-zinc-700"
-               >
-                 <LogOut className="w-4 h-4 flex-shrink-0" />
-                 <span className="hidden sm:inline">Sign Out</span>
-               </button>
-             </div>
-           ) : isDemoMode ? (
-             <div className="flex items-center gap-2">
-               <span className="hidden md:block text-sm text-orange-500 uppercase tracking-wide font-bold">Demo Mode</span>
-               <button
-                 onClick={() => setShowOnboarding(true)}
-                 className="flex items-center gap-2 px-3 lg:px-4 py-2 bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors uppercase text-xs font-bold tracking-widest border border-zinc-200 dark:border-zinc-700"
-                 title="Tutorial"
-               >
-                 <BookOpen className="w-4 h-4 flex-shrink-0" />
-                 <span className="hidden sm:inline">Tutorial</span>
-               </button>
-               <button
-                 onClick={exitDemoMode}
-                 className="flex items-center gap-2 px-3 lg:px-4 py-2 bg-zinc-900 dark:bg-zinc-800 text-white hover:bg-zinc-800 dark:hover:bg-zinc-700 transition-colors uppercase text-xs font-bold tracking-widest border border-zinc-700"
-               >
-                 <XIcon className="w-4 h-4 flex-shrink-0" />
-                 <span className="hidden sm:inline">Exit Demo</span>
-               </button>
-             </div>
-           ) : (
-             <div className="flex items-center gap-2">
-               <button
-                 onClick={loadDemoData}
-                 className="flex items-center gap-2 px-3 lg:px-4 py-2 bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors uppercase text-xs font-bold tracking-widest border border-zinc-200 dark:border-zinc-700"
-               >
-                 <Play className="w-4 h-4 flex-shrink-0" />
-                 <span className="hidden sm:inline">Try Demo</span>
-               </button>
-               <button
-                 onClick={() => setShowLoginModal(true)}
-                 className="flex items-center gap-2 px-3 lg:px-4 py-2 bg-orange-600 text-black hover:bg-white transition-colors uppercase text-xs font-bold tracking-widest shadow-lg"
-               >
-                 <LogIn className="w-4 h-4 flex-shrink-0" />
-                 <span className="hidden sm:inline">Sign In</span>
-               </button>
-             </div>
-           )}
-         </div>
-
-        <div className="p-4 lg:p-8">
-          {renderContent()}
+      <main className="relative min-h-dvh lg:ml-60">
+        <div className="flex items-center justify-between gap-3 px-5 pr-3 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 lg:absolute lg:top-6 lg:right-7 lg:z-20 lg:p-0">
+          <button onClick={() => openScreen(ViewState.DASHBOARD)} aria-label="Halo, go to today" className="lg:hidden min-w-[44px] min-h-[44px] flex items-center">{logo}</button>
+          <div className="flex items-center gap-1">
+            {isAuthenticated || isDemoMode ? (
+              <>
+                <button onClick={() => setShowOnboarding(true)} aria-label="Tutorial" title="Tutorial" className="btn-icon"><BookOpen className="w-5 h-5" /></button>
+                {isAuthenticated
+                  ? <button onClick={handleLogout} aria-label="Sign out" title={`Sign out${businessProfile.email ? ` of ${businessProfile.email}` : ''}`} className="btn-icon"><LogOut className="w-5 h-5" /></button>
+                  : <button onClick={exitDemoMode} className="btn btn-quiet btn-small ml-1 mr-2 lg:mr-0">Exit demo</button>}
+              </>
+            ) : (
+              <div className="flex gap-2 pr-2 lg:pr-0">
+                <button onClick={loadDemoData} className="btn btn-quiet btn-small">Try demo</button>
+                <button onClick={() => setShowLoginModal(true)} className="btn btn-small">Sign in</button>
+              </div>
+            )}
+          </div>
         </div>
+        <div className={ownSpacing ? '' : 'p-4 pb-28 lg:p-8 lg:pt-20'}>{renderContent()}</div>
       </main>
 
-      {/* Mobile Bottom Navigation Bar */}
-      <nav className="lg:hidden fixed bottom-0 left-0 right-0 bg-white dark:bg-zinc-950 border-t border-zinc-200 dark:border-zinc-800 z-40 flex items-center justify-around px-1 py-2 safe-area-inset-bottom">
-        <button
-          onClick={() => navigateTo(ViewState.DASHBOARD)}
-          className={`flex flex-col items-center justify-center gap-1 p-1.5 min-w-[48px] transition-colors ${
-            currentView === ViewState.DASHBOARD 
-              ? 'text-orange-600 dark:text-orange-500' 
-              : 'text-zinc-500 dark:text-zinc-400'
-          }`}
-        >
-          <LayoutDashboard className="w-5 h-5" />
-          <span className="text-[10px] font-bold uppercase tracking-wider">Home</span>
-        </button>
-        
-        <button
-          onClick={() => { setSelectedClient(null); navigateTo(ViewState.CLIENTS); }}
-          className={`flex flex-col items-center justify-center gap-1 p-1.5 min-w-[48px] transition-colors ${
-            currentView === ViewState.CLIENTS 
-              ? 'text-orange-600 dark:text-orange-500' 
-              : 'text-zinc-500 dark:text-zinc-400'
-          }`}
-        >
-          <Users className="w-5 h-5" />
-          <span className="text-[10px] font-bold uppercase tracking-wider">Clients</span>
-        </button>
-
-        <button
-          onClick={() => navigateTo(ViewState.CALENDAR)}
-          className={`flex flex-col items-center justify-center gap-1 p-1.5 min-w-[48px] transition-colors ${
-            currentView === ViewState.CALENDAR 
-              ? 'text-orange-600 dark:text-orange-500' 
-              : 'text-zinc-500 dark:text-zinc-400'
-          }`}
-        >
-          <CalendarIcon className="w-5 h-5" />
-          <span className="text-[10px] font-bold uppercase tracking-wider">Cal</span>
-        </button>
-
-        <button
-          onClick={() => navigateTo(ViewState.MY_BUSINESS)}
-          className={`flex flex-col items-center justify-center gap-1 p-1.5 min-w-[48px] transition-colors ${
-            currentView === ViewState.MY_BUSINESS 
-              ? 'text-orange-600 dark:text-orange-500' 
-              : 'text-zinc-500 dark:text-zinc-400'
-          }`}
-        >
-          <Briefcase className="w-5 h-5" />
-          <span className="text-[10px] font-bold uppercase tracking-wider">Biz</span>
-        </button>
-
-        <button
-          onClick={() => navigateTo(ViewState.SAVE_POINTS)}
-          className={`flex flex-col items-center justify-center gap-1 p-2 min-w-[48px] transition-colors ${
-            currentView === ViewState.SAVE_POINTS 
-              ? 'text-orange-600 dark:text-orange-500' 
-              : 'text-zinc-500 dark:text-zinc-400'
-          }`}
-        >
-          <HardDrive className="w-5 h-5" />
-          <span className="text-[10px] font-bold uppercase tracking-wider">Saves</span>
-        </button>
-
-        <button
-          onClick={() => navigateTo(ViewState.SETTINGS)}
-          className={`flex flex-col items-center justify-center gap-1 p-2 min-w-[48px] transition-colors ${
-            currentView === ViewState.SETTINGS 
-              ? 'text-orange-600 dark:text-orange-500' 
-              : 'text-zinc-500 dark:text-zinc-400'
-          }`}
-        >
-          <Settings className="w-5 h-5" />
-          <span className="text-[10px] font-bold uppercase tracking-wider">Settings</span>
-        </button>
+      <nav aria-label="Main" className="glass lg:hidden fixed bottom-0 inset-x-0 z-40 flex px-1 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))]">
+        {SCREENS.map(({ view, name, short, icon: Icon }) => {
+          const on = currentView === view;
+          return (
+            <button key={view} onClick={() => openScreen(view)} aria-current={on ? 'page' : undefined} className={`flex-1 min-w-0 min-h-[50px] flex flex-col items-center justify-center gap-1 text-xs font-medium select-none transition-opacity active:opacity-60 ${on ? 'text-accent' : 'text-dim'}`}>
+              <Icon className="w-[22px] h-[22px]" />{short ?? name}
+            </button>
+          );
+        })}
       </nav>
 
-      {/* Floating AI Chat Button - Always visible, even when editing calendar */}
       {!isChatOpen && (
-          <button 
-            onClick={() => setIsChatOpen(true)}
-            className="fixed bottom-20 lg:bottom-8 right-4 lg:right-8 z-[60] w-12 h-12 lg:w-14 lg:h-14 bg-orange-600 hover:bg-white text-black transition-all duration-300 shadow-[0_0_20px_rgba(234,88,12,0.4)] flex items-center justify-center rounded-full group"
-          >
-            <Sparkles className="w-5 h-5 lg:w-6 lg:h-6 group-hover:rotate-12 transition-transform" />
-          </button>
+        <button onClick={() => setIsChatOpen(true)} aria-label="Ask Halo's assistant" className="btn !fixed !p-0 w-[52px] h-[52px] right-4 bottom-[calc(76px+env(safe-area-inset-bottom))] lg:right-7 lg:bottom-7 z-30 shadow-[0_6px_20px_rgb(0_0_0/.25)]">
+          <Sparkles className="w-6 h-6" />
+        </button>
       )}
 
       {/* AI Chat Panel */}

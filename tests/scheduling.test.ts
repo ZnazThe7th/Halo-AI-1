@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { appointmentsOn, availableSlots, zonedNow } from '../shared/scheduling';
+import { appointmentsOn, availableSlots, openDays, zonedNow } from '../shared/scheduling';
 import { studio } from './support/halo';
 
 const business = studio() as any; // 09:00-13:00 in New York
@@ -57,4 +57,11 @@ test('times already past today are not offered', () => {
 
 test('past, impossible and far-away dates have no times', () => {
   for (const d of ['2027-01-03', '2027-02-30', '2027-06-01', 'tomorrow', '']) expect(slots([], d)).toEqual([]);
+});
+
+test('open days are the ones with at least one time left', () => {
+  const full = ['09:00', '10:00', '11:00', '12:00'].map((time, i) => appt({ id: `f${i}`, time }));
+  const days = openDays({ business, appointments: full, service: piano, from: '2027-01-03', now });
+  expect(days).toEqual(['2027-01-04', '2027-01-06', '2027-01-07', '2027-01-08', '2027-01-09', '2027-01-10', '2027-01-11', '2027-01-12', '2027-01-13', '2027-01-14', '2027-01-15', '2027-01-16']);
+  expect(openDays({ business, appointments: [], service: piano, from: 'nonsense', now })).toEqual([]);
 });

@@ -3,7 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import type { Express, Request } from 'express';
 import type { BusinessProfile, ClientRating } from '../types.js';
 import { addBooking, cleanText, findService, isEmail, publicBusiness } from '../shared/booking.js';
-import { availableSlots } from '../shared/scheduling.js';
+import { availableSlots, openDays } from '../shared/scheduling.js';
 import { currentEmail, ip, type AuthDeps } from './auth.js';
 import { sha256, type Account, type Db } from './db.js';
 import { ratingEmail } from './email.js';
@@ -71,6 +71,12 @@ export function publicRoutes(app: Express, deps: AuthDeps): void {
     const { businessProfile: business, appointments } = await bySlug(req.params.slug);
     const service = findService(business, req.query.serviceId);
     res.json({ slots: availableSlots({ business, appointments, service, date: String(req.query.date ?? ''), now: now() }) });
+  }));
+
+  app.get('/api/public/book/:slug/days', route(async (req, res) => {
+    const { businessProfile: business, appointments } = await bySlug(req.params.slug);
+    const service = findService(business, req.query.serviceId);
+    res.json({ days: openDays({ business, appointments, service, from: String(req.query.from ?? ''), now: now() }) });
   }));
 
   app.post('/api/public/book/:slug', route(async (req, res) => {
