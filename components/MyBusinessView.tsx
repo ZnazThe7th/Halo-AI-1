@@ -1,9 +1,10 @@
 
 import React, { useState, useMemo } from 'react';
 import { Appointment, AppointmentStatus, BusinessProfile, Expense, BonusEntry, Client, TimeEntry } from '../types';
-import { DollarSign, TrendingUp, PieChart, Plus, Trash2, Calculator, Briefcase, Download, FileText, CheckSquare, Square, Printer, Target, Edit3, RotateCcw, Gift, Save, X } from 'lucide-react';
+import { DollarSign, TrendingUp, PieChart, Plus, Trash2, Calculator, Briefcase, Download, FileText, CheckSquare, Square, Printer, Target, Edit3, RotateCcw, Gift, Save, X, ChevronRight } from 'lucide-react';
 import { toLocalDateStr } from '../constants';
 import { DEDUCTIBLE_CATEGORIES, SIDES, appointmentPrice, earnings, onSide, type Side } from '../shared/money';
+import { markFor, whose, type MyFirm, type Whose } from '../shared/firm';
 import { financialReport } from '../shared/report';
 import { durationText, isRunning, minutesWorked, taskPay } from '../shared/tasks';
 import Segments from './Segments';
@@ -16,6 +17,9 @@ interface MyBusinessViewProps {
   bonusEntries: BonusEntry[];
   timeEntries: TimeEntry[];
   clients: Client[];
+  /** The shared firm, if they are in one. */
+  firm?: MyFirm;
+  onOpenFirm: () => void;
   onSaveTask: (entry: TimeEntry) => void;
   onRemoveTask: (id: string) => void;
   onUpdateExpense: (expense: Expense) => void;
@@ -40,6 +44,8 @@ const MyBusinessView: React.FC<MyBusinessViewProps> = ({
   bonusEntries: allBonusEntries,
   timeEntries: allTimeEntries,
   clients,
+  firm,
+  onOpenFirm,
   onSaveTask,
   onRemoveTask,
   onUpdateExpense,
@@ -110,7 +116,7 @@ const MyBusinessView: React.FC<MyBusinessViewProps> = ({
       amount: Number(newExpense.amount),
       date: toLocalDateStr(),
       category: newExpense.category as any || 'Other',
-      personal: side === 'Personal' || undefined
+      ...markFor(side === 'Personal' ? 'Personal' : 'Firm', firm?.id)
     };
 
     onAddExpense(expense);
@@ -209,6 +215,13 @@ const MyBusinessView: React.FC<MyBusinessViewProps> = ({
           )}
         </div>
       </header>
+
+      {firm && (
+        <button type="button" onClick={onOpenFirm} className="lg:hidden row-press w-full flex items-center justify-between gap-4 min-h-[64px] px-4 py-3 mb-8 rounded-[20px] bg-panel text-ink text-left">
+          <span className="min-w-0"><span className="block font-semibold break-words">{firm.name}</span>{' '}<span className="note block">See what the firm brought in</span></span>
+          <ChevronRight className="w-5 h-5 text-dim shrink-0" />
+        </button>
+      )}
 
       {/* Goal Section (New) */}
       <div className="mb-12 bg-gradient-to-r from-white dark:from-zinc-900 to-zinc-50 dark:to-black border border-zinc-200 dark:border-zinc-800 p-8 relative overflow-hidden group">
@@ -479,7 +492,7 @@ const MyBusinessView: React.FC<MyBusinessViewProps> = ({
                             <td className="p-4 text-sm text-zinc-500 font-mono">{t.date}</td>
                             <td className="p-4">
                                 <p className="font-bold text-zinc-900 dark:text-white text-sm">{t.task}</p>
-                                <p className="text-zinc-500 text-xs">{[t.client, durationText(minutesWorked(t)), t.personal ? 'Personal' : 'Firm'].filter(Boolean).join(', ')}</p>
+                                <p className="text-zinc-500 text-xs">{[t.client, durationText(minutesWorked(t)), whose(t, firm?.id)].filter(Boolean).join(', ')}</p>
                             </td>
                             <td className="p-4 text-right font-mono font-bold text-emerald-800 dark:text-emerald-500 text-sm">${taskPay(t).toFixed(2)}</td>
                             <td className="p-4 text-right">
@@ -623,12 +636,23 @@ const MyBusinessView: React.FC<MyBusinessViewProps> = ({
                                 </td>
                                 <td className="p-4 text-sm text-zinc-500 font-mono">{exp.date}</td>
                                 <td className="p-4">
-                                    <button
+                                    {firm ? (
+                                      <select
+                                          aria-label={`Who ${exp.name} is for`}
+                                          value={whose(exp, firm.id)}
+                                          onChange={(e) => onUpdateExpense({ ...exp, ...markFor(e.target.value as Whose, firm.id) })}
+                                          className="input !w-auto !min-h-[44px] text-ink"
+                                      >
+                                          <option>Firm</option>
+                                          <option>Personal</option>
+                                          {whose(exp, firm.id) === 'Not shared' && <option>Not shared</option>}
+                                      </select>
+                                    ) : <button
                                         onClick={() => onUpdateExpense({ ...exp, personal: exp.personal ? undefined : true })}
                                         aria-label={exp.personal ? `${exp.name} is personal. Make it the firm's` : `${exp.name} is the firm's. Make it personal`}
                                         title={exp.personal ? "Make it the firm's" : 'Make it personal'}
                                         className="btn btn-quiet btn-small"
-                                    >{exp.personal ? 'Personal' : 'Firm'}</button>
+                                    >{exp.personal ? 'Personal' : 'Firm'}</button>}
                                 </td>
                                 <td className="p-4 text-sm text-zinc-900 dark:text-white font-mono font-bold text-right">${exp.amount.toFixed(2)}</td>
                                 <td className="p-4 text-right">
@@ -695,7 +719,7 @@ const MyBusinessView: React.FC<MyBusinessViewProps> = ({
                     </div>
                 </div>
 
-                <p className="text-sm text-zinc-500">{side === 'Personal' ? 'This will be a personal expense.' : "This will be the firm's. You can change it in the log."}</p>
+                <p className="text-sm text-zinc-500">{side === 'Personal' ? 'This will be a personal expense.' : "This will be the firm's. You can change it in the log."}{firm?.role === 'member' && side !== 'Personal' && ` ${firm.owner} will see it.`}</p>
                 <button 
                     onClick={handleSaveExpense}
                     className="w-full mt-4 bg-white text-black py-3 font-bold uppercase tracking-widest hover:bg-zinc-200 transition-colors"
@@ -709,7 +733,7 @@ const MyBusinessView: React.FC<MyBusinessViewProps> = ({
 
       {editingTask && (
         <EditTask
-          entry={editingTask} types={business.taskTypes ?? []} clients={clients} running={allTimeEntries.find(isRunning)}
+          entry={editingTask} types={business.taskTypes ?? []} firm={firm} clients={clients} running={allTimeEntries.find(isRunning)}
           onSave={(t) => { onSaveTask(t); setEditingTask(null); }} onRemove={(id) => { onRemoveTask(id); setEditingTask(null); }} onClose={() => setEditingTask(null)}
         />
       )}

@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import { Plus, Timer } from 'lucide-react';
 import { formatMoney } from '../constants';
+import type { MyFirm } from '../shared/firm';
 import type { BusinessProfile, TaskType } from '../types';
 import { TaskTypeForm } from './TaskForms';
 
 /** What the owner clocks time on, and how the minutes are counted. */
-const TaskSettings: React.FC<{ business: BusinessProfile; onUpdate: (profile: BusinessProfile) => void }> = ({ business, onUpdate }) => {
+const TaskSettings: React.FC<{ business: BusinessProfile; firm: MyFirm | null; onUpdate: (profile: BusinessProfile) => void }> = ({ business, firm, onUpdate }) => {
   const [open, setOpen] = useState<TaskType | 'new' | null>(null);
   const types = business.taskTypes ?? [];
   const store = (taskTypes: TaskType[]) => { onUpdate({ ...business, taskTypes }); setOpen(null); };
@@ -15,6 +16,7 @@ const TaskSettings: React.FC<{ business: BusinessProfile; onUpdate: (profile: Bu
         <h2 id="task-rates-title" className="text-xl font-bold text-zinc-900 dark:text-white uppercase tracking-wide flex items-center gap-2"><Timer className="w-5 h-5 text-orange-700 dark:text-orange-600" /> Task rates</h2>
         <button type="button" onClick={() => setOpen('new')} className="btn btn-quiet btn-small"><Plus className="w-5 h-5" />Add task</button>
       </div>
+      {firm && <p className="note mb-4">For your personal tasks. {firm.name}'s tasks and rates are on the Firm page.</p>}
       <div className="group-list text-ink">
         {types.map((t) => (
           <div key={t.id} className="flex items-center justify-between gap-4 min-h-[64px] px-4 py-2.5">

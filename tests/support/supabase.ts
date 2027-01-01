@@ -27,7 +27,7 @@ const ROLES = `
   ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON FUNCTIONS TO anon, authenticated, service_role;`;
 
 export function databaseSetupSql(): string {
-  return [ROLES, read('schema.sql'), LEGACY_OPEN_POLICIES, read('migrations/001_core_journey.sql'), ...Array(2).fill(read('migrations/002_task_clock.sql'))].join('\n');
+  return [ROLES, read('schema.sql'), LEGACY_OPEN_POLICIES, read('migrations/001_core_journey.sql'), ...Array(2).fill(read('migrations/002_task_clock.sql')), ...Array(2).fill(read('migrations/003_shared_firm.sql'))].join('\n');
 }
 
 const ident = (s: string) => `"${s.replace(/"/g, '""')}"`;

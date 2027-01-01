@@ -10,5 +10,6 @@ test('vercel.json is valid, so deployments can start', () => { expect(config).no
 test('customer links open the app', () => {
   expect(destination('/book/harmony-studio')).toBe('/index.html');
   expect(destination('/rate/abc123')).toBe('/index.html');
+  expect(destination('/join/abc123')).toBe('/index.html');
 });
 test('API calls still reach the API', () => { expect(destination('/api/public/book/x')).toBe('/api'); });

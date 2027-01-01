@@ -54,7 +54,7 @@ const DailyCopies: React.FC<{ onRestore: (id: string) => Promise<string | undefi
         <Dialog title="Go back to this copy?" onClose={() => { if (!busy) setChosen(null); }} keepOpen>
           <p className="font-semibold">{when(chosen)}</p>
           <p className="note mb-4">{chosen.label}</p>
-          <p className="text-dim mb-5">Everything you changed after that goes back to how it was. Online bookings and ratings from customers stay. Halo keeps a copy of how things are now, so you can undo this.</p>
+          <p className="text-dim mb-5">Everything you changed after that goes back to how it was. Online bookings and ratings from customers stay, and so does work for a shared firm. Halo keeps a copy of how things are now, so you can undo this.</p>
           {error && <p role="alert" className="text-danger mb-4">{error}</p>}
           <div className="flex gap-3">
             <button type="button" disabled={busy} onClick={() => setChosen(null)} className="btn btn-quiet flex-1">Cancel</button>

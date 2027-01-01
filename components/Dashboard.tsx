@@ -6,6 +6,7 @@ import { earnings } from '../shared/money';
 import { addDays, appointmentsOn, resolvedVisits, toMinutes } from '../shared/scheduling';
 import { AppointmentStatus, type Appointment, type BonusEntry, type BusinessProfile, type Client, type ClientRating, type TimeEntry } from '../types';
 import Segments from './Segments';
+import type { MyFirm } from '../shared/firm';
 import TaskClock, { type TaskActions } from './TaskClock';
 import { clock, countVisits, describe, isOpen, TIMELINE, useVisitActions, VisitRow, type VisitActions } from './visits';
 
@@ -16,6 +17,7 @@ interface DashboardProps {
   timeEntries: TimeEntry[];
   clients: Client[];
   tasks: TaskActions;
+  firm?: MyFirm;
   ratings: ClientRating[];
   onUpdateAppointment: (appt: Appointment) => void;
   onAddAppointment: (appt: Appointment) => void;
@@ -34,7 +36,7 @@ function averageRating(ratings: ClientRating[], now: Date) {
   return { count: recent.length, business, staff, total: business && staff ? business * 0.6 + staff * 0.4 : business || staff };
 }
 
-const Dashboard: React.FC<DashboardProps> = ({ business, appointments, bonusEntries, timeEntries, clients, tasks, ratings, onUpdateAppointment, onAddAppointment, onRemoveAppointment, onNavigateToCalendar }) => {
+const Dashboard: React.FC<DashboardProps> = ({ business, appointments, bonusEntries, timeEntries, clients, tasks, firm, ratings, onUpdateAppointment, onAddAppointment, onRemoveAppointment, onNavigateToCalendar }) => {
   const now = useNow();
   const today = toLocalDateStr(now);
   const [tab, setTab] = useState<'Today' | 'Past'>('Today');
@@ -63,7 +65,7 @@ const Dashboard: React.FC<DashboardProps> = ({ business, appointments, bonusEntr
 
       <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-14">
         <div>
-        <TaskClock entries={timeEntries} types={business.taskTypes ?? []} clients={clients} today={today} actions={tasks} />
+        <TaskClock firm={firm} entries={timeEntries} types={business.taskTypes ?? []} clients={clients} today={today} actions={tasks} />
         <section aria-label={tab === 'Today' ? "Today's appointments" : 'Past appointments'}>
           <div className="hidden lg:flex justify-between items-center mb-4">
             <Segments label="Which appointments" options={['Today', 'Past']} value={tab} onChange={setTab} />

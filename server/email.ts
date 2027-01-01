@@ -23,9 +23,17 @@ export const resetEmail = (code: string) => ({
   html: layout(`<p>Use this code to set a new password:</p><p style="font-size:28px;font-weight:bold;letter-spacing:4px">${code}</p><p>It works for 15 minutes. If you didn't ask for it, you can ignore this email.</p>`),
 });
 
+const button = (link: string, text: string) => `<p><a href="${escape(link)}" style="display:inline-block;background:#ea580c;color:#000;padding:12px 24px;font-weight:bold;text-decoration:none">${text}</a></p>
+<p style="font-size:14px;color:#52525b">Or open this link: ${escape(link)}</p>`;
+
+export const inviteEmail = (v: { owner: string; firm: string; link: string }) => ({
+  subject: `${v.owner} invited you to ${v.firm} on Halo`.replace(/[\r\n]/g, ' '),
+  html: layout(`<p>${escape(v.owner)} invited you to join ${escape(v.firm)} on Halo, where you clock your tasks and expenses for the firm.</p>
+<p>You'll see exactly what is shared before you join. Anything you mark Personal stays private.</p>${button(v.link, 'See the invitation')}
+<p style="font-size:14px;color:#52525b">The link works once, for 7 days. If you weren't expecting this, you can ignore it.</p>`),
+});
+
 export const ratingEmail = (v: { client: string; business: string; service: string; date: string; link: string }) => ({
   subject: `How was your visit to ${v.business}?`.replace(/[\r\n]/g, ' '),
-  html: layout(`<p>Hi ${escape(v.client)},</p><p>Thanks for visiting ${escape(v.business)} for your ${escape(v.service)} on ${escape(v.date)}. How did it go?</p>
-<p><a href="${escape(v.link)}" style="display:inline-block;background:#ea580c;color:#000;padding:12px 24px;font-weight:bold;text-decoration:none">Rate your visit</a></p>
-<p style="font-size:14px;color:#52525b">Or open this link: ${escape(v.link)}</p>`),
+  html: layout(`<p>Hi ${escape(v.client)},</p><p>Thanks for visiting ${escape(v.business)} for your ${escape(v.service)} on ${escape(v.date)}. How did it go?</p>${button(v.link, 'Rate your visit')}`),
 });

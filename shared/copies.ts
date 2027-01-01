@@ -2,6 +2,13 @@ import { LISTS, type AccountData } from './merge.js';
 
 const missingFrom = <T extends { id: string }>(copy: T[]) => { const ids = new Set(copy.map((x) => x.id)); return (x: T) => !ids.has(x.id); };
 
+/** Work for a shared firm isn't undone: what is there now stays, and only what has gone missing comes back. */
+function keepFirmWork<T extends { id: string; firm?: string }>(now: T[], back: T[]): T[] {
+  const current = new Map(now.map((x) => [x.id, x]));
+  const kept = back.map((x) => { const c = current.get(x.id); return c && (c.firm || x.firm) ? c : x; });
+  return [...kept, ...now.filter((x) => x.firm).filter(missingFrom(back))];
+}
+
 /** Goes back to an earlier copy, keeping what customers did since: their online bookings and ratings. */
 export function restoreCopy(current: AccountData, copy: Partial<AccountData>): AccountData {
   const back: AccountData = { ...current, businessProfile: copy.businessProfile ?? current.businessProfile };
@@ -12,6 +19,8 @@ export function restoreCopy(current: AccountData, copy: Partial<AccountData>): A
   const theirs = new Set(booked.flatMap((a) => a.clientIds ?? [a.clientId]));
   return {
     ...back,
+    timeEntries: keepFirmWork(current.timeEntries, back.timeEntries),
+    expenses: keepFirmWork(current.expenses, back.expenses),
     appointments: [...back.appointments, ...booked],
     clients: [...back.clients, ...current.clients.filter((c) => theirs.has(c.id)).filter(missingFrom(back.clients))],
     ratings: [...back.ratings, ...current.ratings.filter(missingFrom(back.ratings))],

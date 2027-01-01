@@ -2,6 +2,7 @@
 import React, { useId, useState } from 'react';
 import { formatMoney } from '../constants';
 import { durationText, isRunning, minutesWorked, taskPay, timesOf, withTimes, type NewTask, type Times } from '../shared/tasks';
+import { atFirmRate, currentRates, markFor, whose, type MyFirm, type Whose } from '../shared/firm';
 import type { Client, TaskType, TimeEntry } from '../types';
 import Dialog from './Dialog';
 import Segments from './Segments';
@@ -40,12 +41,19 @@ const ClientField: React.FC<{ value: string; clients: Client[]; onChange: (value
     </>
   );
 };
-const SideField: React.FC<{ personal: boolean; onChange: (personal: boolean) => void }> = ({ personal, onChange }) => (
-  <div><p className="label">For</p><Segments wide label="Who the task is for" options={SIDES} value={personal ? 'Personal' : 'Firm'} onChange={(s) => onChange(s === 'Personal')} /></div>
+/** In a shared firm this decides who can see the task, so it says so. */
+const SideField: React.FC<{ side: Whose; firm?: MyFirm; options?: readonly Whose[]; onChange: (side: Whose) => void }> = ({ side, firm, options = SIDES, onChange }) => (
+  <div>
+    <p className="label">For</p>
+    <Segments wide label="Who the task is for" options={options} value={side} onChange={onChange} />
+    {firm && <p className="note mt-2 break-words">{side === 'Firm' ? (firm.role === 'owner' ? `Counts for ${firm.name}.` : `${firm.owner} sees this task and its pay.`) : 'Only you see this.'}</p>}
+  </div>
 );
 const Problem: React.FC<{ text: string }> = ({ text }) => (text ? <p role="alert" className="text-danger">{text}</p> : null);
 
 interface StartTaskProps {
+  /** The shared firm, whose tasks and rates are used for its work. */
+  firm?: MyFirm;
   types: TaskType[];
   clients: Client[];
   /** What is running now, which this will finish. */
@@ -56,31 +64,42 @@ interface StartTaskProps {
   onClose: () => void;
 }
 
-export const StartTask: React.FC<StartTaskProps> = ({ types, clients, running, last, onStart, onClose }) => {
-  const others = types.filter((t) => t.id !== running?.taskTypeId);
-  const [chosen, setChosen] = useState<string>((others.find((t) => t.id === last?.taskTypeId) ?? others[0] ?? types[0])?.id ?? '');
+export const StartTask: React.FC<StartTaskProps> = ({ types: own, firm, clients, running, last, onStart, onClose }) => {
+  const [side, setSide] = useState<Whose>(last?.personal ? 'Personal' : 'Firm');
+  const listFor = (s: Whose) => (firm && s === 'Firm' ? currentRates(firm.rates).tasks : own);
+  const firstOf = (list: TaskType[]) => {
+    const others = list.filter((t) => t.id !== running?.taskTypeId);
+    return (others.find((t) => t.id === last?.taskTypeId) ?? others[0] ?? list[0])?.id ?? '';
+  };
+  const types = listFor(side);
+  const forFirm = !!firm && side === 'Firm';
+  const [chosen, setChosen] = useState<string>(firstOf(types));
   const [name, setName] = useState('');
   const [rate, setRate] = useState('');
   const [client, setClient] = useState('');
-  const [personal, setPersonal] = useState(!!last?.personal);
   const [error, setError] = useState('');
 
   const start = (e: React.FormEvent) => {
     e.preventDefault();
     const known = types.find((t) => t.id === chosen);
+    if (forFirm && !known) return setError(`${firm.name} has no tasks yet.`);
     const r = known ? { type: known } : readType(name, rate, types);
-    if ('error' in r) setError(r.error); else onStart({ type: r.type, client, personal });
+    if ('error' in r) setError(r.error); else onStart({ type: r.type, client, personal: side === 'Personal', firm: forFirm ? firm.id : undefined });
   };
+  const chooseSide = (s: Whose) => { setError(''); setSide(s); if (firm) setChosen(firstOf(listFor(s))); };
+  const sideField = <SideField side={side} firm={firm} onChange={chooseSide} />;
 
   return (
     <Dialog title={running ? 'Switch task' : 'Start a task'} onClose={onClose} keepOpen>
       <form onSubmit={start} noValidate className="space-y-5">
         {running && <p className="text-dim -mt-2">Starting this finishes {running.task}.</p>}
+        {firm && sideField}
+        {forFirm && !types.length && <p className="text-dim">{firm.role === 'owner' ? `Add ${firm.name}'s tasks and rates on the Firm page first.` : `${firm.owner} hasn't added any tasks yet.`}</p>}
         {types.length > 0 && (
           <fieldset className="min-w-0">
             <legend className="label">Task</legend>
             <div className="flex flex-wrap gap-2">
-              {[...types, { id: '', name: 'New task', rate: null }].map((t) => (
+              {[...types, ...(forFirm ? [] : [{ id: '', name: 'New task', rate: null }])].map((t) => (
                 <label key={t.id} className="choice min-h-[44px] max-w-full px-4 py-1.5 gap-2 text-[0.9375rem] cursor-pointer">
                   <input type="radio" name="task" className="sr-only" checked={chosen === t.id} onChange={() => { setError(''); setChosen(t.id); }} />
                   <span className="min-w-0 break-words">{t.name}</span>{t.rate !== null && <span className="font-normal tabular-nums">{formatMoney(t.rate)}/h</span>}
@@ -89,14 +108,14 @@ export const StartTask: React.FC<StartTaskProps> = ({ types, clients, running, l
             </div>
           </fieldset>
         )}
-        {!chosen && (
+        {!chosen && !forFirm && (
           <>
             <Field label="Task name" type="text" maxLength={80} placeholder="Email" value={name} onChange={(e) => { setError(''); setName(e.target.value); }} />
             <RateField value={rate} onChange={(v) => { setError(''); setRate(v); }} />
           </>
         )}
         <ClientField value={client} clients={clients} onChange={setClient} />
-        <SideField personal={personal} onChange={setPersonal} />
+        {!firm && sideField}
         <Problem text={error} />
         <div className="flex gap-3 pt-2">
           <button type="button" onClick={onClose} className="btn btn-quiet flex-1">Cancel</button>
@@ -109,6 +128,7 @@ export const StartTask: React.FC<StartTaskProps> = ({ types, clients, running, l
 
 interface EditTaskProps {
   entry: TimeEntry;
+  firm?: MyFirm;
   types: TaskType[];
   clients: Client[];
   /** Another task that is running, so this one can't be set running too. */
@@ -118,12 +138,15 @@ interface EditTaskProps {
   onClose: () => void;
 }
 
-export const EditTask: React.FC<EditTaskProps> = ({ entry, types, clients, running, onSave, onRemove, onClose }) => {
+export const EditTask: React.FC<EditTaskProps> = ({ entry, types: own, firm, clients, running, onSave, onRemove, onClose }) => {
   const [draft, setDraft] = useState(entry);
   const [times, setTimes] = useState<Times>(timesOf(entry));
   const [rate, setRate] = useState(String(entry.rate));
   const [error, setError] = useState('');
   const [deleting, setDeleting] = useState(false);
+  const [side, setSide] = useState<Whose>(whose(entry, firm?.id));
+  const forFirm = !!firm && side === 'Firm';
+  const types = forFirm ? currentRates(firm.rates).tasks : own;
   const listed = types.some((t) => t.id === draft.taskTypeId);
   const change = (next: Partial<TimeEntry>) => { setError(''); setDraft((d) => ({ ...d, ...next })); };
   const changeTime = (next: Partial<Times>) => { setError(''); setTimes((t) => ({ ...t, ...next })); };
@@ -134,11 +157,28 @@ export const EditTask: React.FC<EditTaskProps> = ({ entry, types, clients, runni
     setRate(String(t.rate));
   };
 
+  const chooseSide = (next: Whose) => {
+    setError('');
+    setSide(next);
+    if (!firm || next !== 'Firm' || atFirmRate(draft, firm.rates)) return;
+    // It was one of their own tasks, so pick the firm's task with the same name
+    const list = currentRates(firm.rates).tasks;
+    const t = list.find((x) => x.name.toLowerCase() === draft.task.toLowerCase()) ?? list[0];
+    if (t) change({ taskTypeId: t.id, task: t.name });
+  };
+
   const read = (): { entry: TimeEntry } | { error: string } => {
+    const mark = firm ? markFor(side, firm.id) : { personal: side === 'Personal' || undefined, firm: side === 'Firm' ? entry.firm : undefined };
+    if (!times.finish && running) return { error: `Finish ${running.task} first. One task runs at a time.` };
+    if (forFirm) {
+      const r = withTimes({ ...draft, ...mark, client: draft.client?.trim() || undefined }, times, new Date());
+      if ('error' in r) return r;
+      const priced = atFirmRate(r.entry, firm.rates);
+      return priced ? { entry: priced } : { error: `Choose one of ${firm.name}'s tasks.` };
+    }
     const dollars = rateOf(rate);
     if (dollars === null) return { error: NO_RATE };
-    if (!times.finish && running) return { error: `Finish ${running.task} first. One task runs at a time.` };
-    return withTimes({ ...draft, rate: dollars, client: draft.client?.trim() || undefined }, times, new Date());
+    return withTimes({ ...draft, ...mark, rate: dollars, client: draft.client?.trim() || undefined }, times, new Date());
   };
   const save = (e: React.FormEvent) => {
     e.preventDefault();
@@ -164,8 +204,10 @@ export const EditTask: React.FC<EditTaskProps> = ({ entry, types, clients, runni
           <Field label="Finish" type="time" className="px-3" value={times.finish} onChange={(e) => changeTime({ finish: e.target.value })} />
         </div>
         {isRunning(entry) && <p className="note -mt-2">Leave Finish empty while you're still working.</p>}
-        <RateField value={rate} onChange={(v) => { setError(''); setRate(v); }} />
-        <SideField personal={!!draft.personal} onChange={(personal) => change({ personal: personal || undefined })} />
+        {forFirm
+          ? 'entry' in preview && <p className="text-dim break-words">{formatMoney(preview.entry.rate)} an hour, set by {firm.name}</p>
+          : <RateField value={rate} onChange={(v) => { setError(''); setRate(v); }} />}
+        <SideField side={side} firm={firm} options={firm && whose(entry, firm.id) === 'Not shared' ? ['Firm', 'Not shared', 'Personal'] : SIDES} onChange={chooseSide} />
         {'entry' in preview && !isRunning(preview.entry) && <p className="heading tabular-nums">{durationText(minutesWorked(preview.entry))}, {formatMoney(taskPay(preview.entry))}</p>}
         <Problem text={error} />
         {deleting ? (
@@ -187,9 +229,9 @@ export const EditTask: React.FC<EditTaskProps> = ({ entry, types, clients, runni
   );
 };
 
-interface TaskTypeFormProps { type?: TaskType; types: TaskType[]; onSave: (type: TaskType) => void; onRemove: (id: string) => void; onClose: () => void }
+interface TaskTypeFormProps { type?: TaskType; types: TaskType[]; /** Why the last save failed */ problem?: string; onSave: (type: TaskType) => void; onRemove: (id: string) => void; onClose: () => void }
 
-export const TaskTypeForm: React.FC<TaskTypeFormProps> = ({ type, types, onSave, onRemove, onClose }) => {
+export const TaskTypeForm: React.FC<TaskTypeFormProps> = ({ type, types, problem, onSave, onRemove, onClose }) => {
   const [name, setName] = useState(type?.name ?? '');
   const [rate, setRate] = useState(type ? String(type.rate) : '');
   const [error, setError] = useState('');
@@ -204,7 +246,7 @@ export const TaskTypeForm: React.FC<TaskTypeFormProps> = ({ type, types, onSave,
         <Field label="Task name" type="text" maxLength={80} placeholder="Email" value={name} onChange={(e) => { setError(''); setName(e.target.value); }} />
         <RateField value={rate} onChange={(v) => { setError(''); setRate(v); }} />
         {type && <p className="note">Work you've already clocked keeps its old name and rate.</p>}
-        <Problem text={error} />
+        <Problem text={error || problem || ''} />
         <div className="flex gap-3 pt-2">
           {type ? <button type="button" onClick={() => onRemove(type.id)} className="btn btn-danger flex-1">Remove</button> : <button type="button" onClick={onClose} className="btn btn-quiet flex-1">Cancel</button>}
           <button type="submit" className="btn flex-1">Save</button>

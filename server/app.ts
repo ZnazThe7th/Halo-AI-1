@@ -7,6 +7,7 @@ import { authRoutes, currentEmail } from './auth.js';
 import { copyRoutes, keepDailyCopy } from './copies.js';
 import { Db } from './db.js';
 import { mailerFromEnv, type SendMail } from './email.js';
+import { firmRoutes } from './firm.js';
 import { errorHandler, HttpError, route } from './http.js';
 import { lookRoutes } from './look.js';
 import { publicRoutes } from './public.js';
@@ -34,6 +35,7 @@ export function createApp(options: Options = {}): express.Express {
   authRoutes(app, deps);
   publicRoutes(app, deps);
   copyRoutes(app, deps);
+  firmRoutes(app, deps);
   lookRoutes(app, deps);
   aiRoutes(app, deps);
 

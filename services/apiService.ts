@@ -1,7 +1,9 @@
 /** Everything the browser asks Halo's server for. Always same-origin: Vite forwards /api in development. */
+import type { MyFirm, PersonMonth, Totals } from '../shared/firm';
 import type { AccountData } from '../shared/merge';
 import type { Look } from '../shared/look';
 import type { BookingRequest, PublicBusiness } from '../shared/booking';
+import type { TaskType } from '../types';
 import type { SyncApi } from './sync';
 
 /** `status` is 0 when the server could not be reached. */
@@ -105,3 +107,36 @@ export const listCopies = () => request<DailyCopy[]>('GET', '/copies');
 /** Keeps a copy of what is saved right now, before something that can't be undone. */
 export const makeCopy = () => request<{ success: boolean }>('POST', '/copies');
 export const restoreDailyCopy = (id: string) => request<{ success: boolean }>('POST', `/copies/${encodeURIComponent(id)}/restore`);
+
+// ---- Shared firm ----
+
+export interface FirmInvite { id: string; email: string | null; expiresAt: string }
+/** Members are sent the month and totals, or no totals while too few people have earned something. Owners are sent people too. */
+export interface FirmPage { month: string; totals: Totals | null; people?: PersonMonth[]; invites?: FirmInvite[] }
+type FirmReply = Promise<ApiResponse<{ firm: MyFirm }>>;
+type Done = Promise<ApiResponse<{ success: boolean }>>;
+
+/** What the Firm page needs. The demo has its own. */
+export interface FirmSource {
+  month(month: string): Promise<ApiResponse<FirmPage>>;
+  update(change: { name?: string; tasks?: TaskType[]; roundUp?: boolean }): FirmReply;
+  invite(email?: string): Promise<ApiResponse<{ id: string; path: string; emailed: boolean }>>;
+  cancelInvite(id: string): Done;
+  remove(email: string): Done;
+  leave(): Done;
+  close(): Done;
+}
+
+export const firmApi = {
+  get: () => request<{ firm: MyFirm | null }>('GET', '/firm'),
+  start: (name: string): FirmReply => request('POST', '/firm', { name }),
+  invitation: (token: string) => request<{ firm: string; owner: string }>('GET', `/public/join/${encodeURIComponent(token)}`),
+  join: (token: string): FirmReply => request('POST', '/firm/join', { token }),
+  month: (month: string) => request<FirmPage>('GET', `/firm/month?month=${month}`),
+  update: (change: object) => request<{ firm: MyFirm }>('PUT', '/firm', change),
+  invite: (email?: string) => request<{ id: string; path: string; emailed: boolean }>('POST', '/firm/invites', { email }),
+  cancelInvite: (id: string) => request<{ success: boolean }>('DELETE', `/firm/invites/${encodeURIComponent(id)}`),
+  remove: (email: string) => request<{ success: boolean }>('DELETE', `/firm/members/${encodeURIComponent(email)}`),
+  leave: () => request<{ success: boolean }>('POST', '/firm/leave'),
+  close: () => request<{ success: boolean }>('DELETE', '/firm'),
+} satisfies FirmSource & Record<string, unknown>;

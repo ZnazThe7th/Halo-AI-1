@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { formatMoney, formatTime, shortDate, toLocalDateStr } from '../constants';
 import { useNow } from '../services/useNow';
 import { clockText, durationText, elapsedMs, isRunning, looksForgotten, minutesWorked, taskPay, timesOf, type NewTask } from '../shared/tasks';
+import { whose, type MyFirm } from '../shared/firm';
 import type { Client, TaskType, TimeEntry } from '../types';
 import { EditTask, StartTask } from './TaskForms';
 
@@ -14,9 +15,9 @@ export interface TaskActions {
   save: (entry: TimeEntry) => void;
   remove: (id: string) => void;
 }
-interface TaskClockProps { entries: TimeEntry[]; types: TaskType[]; clients: Client[]; today: string; actions: TaskActions }
+interface TaskClockProps { entries: TimeEntry[]; types: TaskType[]; firm?: MyFirm; clients: Client[]; today: string; actions: TaskActions }
 
-const TaskClock: React.FC<TaskClockProps> = ({ entries, types, clients, today, actions }) => {
+const TaskClock: React.FC<TaskClockProps> = ({ entries, types, firm, clients, today, actions }) => {
   const [open, setOpen] = useState<'start' | TimeEntry | null>(null);
   const [all, setAll] = useState(false);
   const startButton = useRef<HTMLButtonElement>(null);
@@ -36,7 +37,7 @@ const TaskClock: React.FC<TaskClockProps> = ({ entries, types, clients, today, a
       {running.length ? (
         <div className="space-y-3">
           {/* Usually one. Two devices that were offline can each have started their own. */}
-          {running.map((e) => <Running key={e.id} entry={e} today={today} onFinish={() => finish(e)} onSwitch={() => setOpen('start')} onEdit={() => setOpen(e)} />)}
+          {running.map((e) => <Running key={e.id} entry={e} whose={whose(e, firm?.id)} today={today} onFinish={() => finish(e)} onSwitch={() => setOpen('start')} onEdit={() => setOpen(e)} />)}
         </div>
       ) : (
         <div className="flex items-center justify-between gap-4 rounded-[22px] bg-raise py-4 pl-5 pr-4">
@@ -57,7 +58,7 @@ const TaskClock: React.FC<TaskClockProps> = ({ entries, types, clients, today, a
               <li key={e.id}>
                 <button type="button" onClick={() => setOpen(e)} className="row-press w-full flex items-center justify-between gap-4 min-h-[60px] px-4 py-2.5 text-left">
                   <span className="min-w-0"><span className="block font-semibold break-words">{e.task}</span>{' '}
-                    <span className="note block break-words">{[e.client, durationText(minutesWorked(e)), e.personal && 'Personal'].filter(Boolean).join(', ')}</span></span>{' '}
+                    <span className="note block break-words">{[e.client, durationText(minutesWorked(e)), whose(e, firm?.id) !== 'Firm' && whose(e, firm?.id)].filter(Boolean).join(', ')}</span></span>{' '}
                   <span className="font-semibold tabular-nums shrink-0">{formatMoney(taskPay(e))}</span>
                 </button>
               </li>
@@ -67,10 +68,10 @@ const TaskClock: React.FC<TaskClockProps> = ({ entries, types, clients, today, a
         </div>
       )}
 
-      {open === 'start' && <StartTask types={types} clients={clients} running={running[0]} last={entries.at(-1)} onClose={() => setOpen(null)} onStart={(t) => { actions.start(t); setOpen(null); }} />}
+      {open === 'start' && <StartTask types={types} firm={firm} clients={clients} running={running[0]} last={entries.at(-1)} onClose={() => setOpen(null)} onStart={(t) => { actions.start(t); setOpen(null); }} />}
       {open && open !== 'start' && (
         <EditTask
-          entry={open} types={types} clients={clients} running={running.find((e) => e.id !== open.id)}
+          entry={open} types={types} firm={firm} clients={clients} running={running.find((e) => e.id !== open.id)}
           onClose={() => setOpen(null)} onSave={(e) => { actions.save(e); setOpen(null); }} onRemove={(id) => { actions.remove(id); setOpen(null); }}
         />
       )}
@@ -78,7 +79,7 @@ const TaskClock: React.FC<TaskClockProps> = ({ entries, types, clients, today, a
   );
 };
 
-const Running: React.FC<{ entry: TimeEntry; today: string; onFinish: () => void; onSwitch: () => void; onEdit: () => void }> = ({ entry, today, onFinish, onSwitch, onEdit }) => {
+const Running: React.FC<{ entry: TimeEntry; whose: string; today: string; onFinish: () => void; onSwitch: () => void; onEdit: () => void }> = ({ entry, whose: side, today, onFinish, onSwitch, onEdit }) => {
   const now = useNow(1000);
   const started = `${entry.date === today || entry.date === toLocalDateStr(now) ? '' : `${shortDate(entry.date)}, `}${formatTime(timesOf(entry).start)}`;
   return (
@@ -91,7 +92,7 @@ const Running: React.FC<{ entry: TimeEntry; today: string; onFinish: () => void;
         <p role="timer" aria-label="Time worked" className="text-[1.75rem] leading-tight font-bold tracking-[-0.02em] tabular-nums shrink-0">{clockText(elapsedMs(entry, now))}</p>
       </div>
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 mt-2 tabular-nums">
-        <p className="note">{formatMoney(entry.rate)}/hour, {entry.personal ? 'Personal' : 'Firm'}</p>
+        <p className="note">{formatMoney(entry.rate)}/hour, {side}</p>
         <p className="font-semibold text-accent">{formatMoney(taskPay(entry, now))} so far</p>
       </div>
       {looksForgotten(entry, now) && <p className="mt-3 text-warn">Started {started}. Did you forget to finish it?</p>}

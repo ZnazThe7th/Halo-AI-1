@@ -2,7 +2,8 @@
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api" },
     { "source": "/book/:slug", "destination": "/index.html" },
-    { "source": "/rate/:token", "destination": "/index.html" }
+    { "source": "/rate/:token", "destination": "/index.html" },
+    { "source": "/join/:token", "destination": "/index.html" }
   ],
   "headers": [
     {

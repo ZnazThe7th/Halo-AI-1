@@ -8,6 +8,7 @@ import { currentEmail, ip, type AuthDeps } from './auth.js';
 import { sha256, type Account, type Db } from './db.js';
 import { ratingEmail } from './email.js';
 import { HttpError, route } from './http.js';
+import { appUrl } from './url.js';
 
 const MAX_COMMENT = 1000;
 const NO_BUSINESS = 'This booking page does not exist.';
@@ -21,11 +22,6 @@ const isTimeZone = (tz: unknown): tz is string => {
 };
 const slugify = (name: string) =>
   name.normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f']/g, '').replace(/[^a-z0-9]+/g, '-').slice(0, 40).replace(/^-|-$/g, '') || 'book';
-
-function appUrl(req: Request): string {
-  const fixed = process.env.PUBLIC_APP_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL && `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`);
-  return (fixed || `http://${req.headers.host}`).replace(/\/$/, '');
-}
 
 function openBusiness(account: Account | null): Account & { businessProfile: BusinessProfile } {
   if (!account?.businessProfile) throw new HttpError(404, NO_BUSINESS);

@@ -3,6 +3,8 @@ import React, { useState } from 'react';
 import { BusinessProfile, Service } from '../types';
 import type { Look } from '../shared/look';
 import DailyCopies from './DailyCopies';
+import FirmSettings from './FirmSettings';
+import type { MyFirm } from '../shared/firm';
 import LookPicker from './LookPicker';
 import TaskSettings from './TaskSettings';
 import { Plus, X, Edit3, Trash2, Store, DollarSign, Timer, Calculator, Palette, Camera, Upload, LogOut, Mail, Bell } from 'lucide-react';
@@ -16,9 +18,13 @@ interface SettingsViewProps {
   onChangeLook: (look: Look) => void;
   lookSaveFailed: boolean;
   onRestoreCopy: (id: string) => Promise<string | undefined>;
+  firm: MyFirm | null;
+  saveFirst: () => Promise<unknown>;
+  onFirmStarted: (firm: MyFirm) => void;
+  onOpenFirm: () => void;
 }
 
-const SettingsView: React.FC<SettingsViewProps> = ({ business, onUpdate, onLogout, isAuthenticated, look, onChangeLook, lookSaveFailed, onRestoreCopy }) => {
+const SettingsView: React.FC<SettingsViewProps> = ({ business, onUpdate, onLogout, isAuthenticated, look, onChangeLook, lookSaveFailed, onRestoreCopy, firm, saveFirst, onFirmStarted, onOpenFirm }) => {
   // Modal States
   const [isLookOpen, setIsLookOpen] = useState(false);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
@@ -320,7 +326,8 @@ const SettingsView: React.FC<SettingsViewProps> = ({ business, onUpdate, onLogou
       </section>
 
       {/* Account Actions */}
-      <TaskSettings business={business} onUpdate={onUpdate} />
+      <TaskSettings business={business} firm={firm} onUpdate={onUpdate} />
+      {(isAuthenticated || firm) && <FirmSettings firm={firm} prepare={saveFirst} onStarted={onFirmStarted} onOpen={onOpenFirm} />}
       {isAuthenticated && <DailyCopies onRestore={onRestoreCopy} />}
 
       {isAuthenticated && (
