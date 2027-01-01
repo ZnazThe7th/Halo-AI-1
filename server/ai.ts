@@ -10,7 +10,8 @@ const AI_MODEL = 'gpt-6-luna';
 const MAX_REPLY_TOKENS = 4000;
 const MAX_MESSAGES = 60;
 const MAX_CHARS = 50_000;
-const PER_HOUR = 60;
+/** One question takes up to three trips to the AI, so this is 60 questions or more. */
+const PER_HOUR = 180;
 
 type Message = OpenAI.Chat.Completions.ChatCompletionMessageParam;
 export interface CompletionRequest { messages: Message[]; tools: boolean; json: boolean }

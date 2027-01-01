@@ -1,6 +1,6 @@
 # Smarter assistant
 
-Step 4 of five. Way chosen on 2027-01-01: the assistant prepares each change and the person confirms it. **Waiting for approval.** Connecting Claude or ChatGPT comes after this, as its own step.
+Step 4 of five. Way chosen on 2027-01-01: the assistant prepares each change and the person confirms it. **Approved on 2027-01-01.** Connecting Claude or ChatGPT comes after this, as its own step.
 
 ## Why
 
@@ -16,6 +16,8 @@ It fails if anything changes without a tap on *Confirm*, if a card shows somethi
 
 Change the model to OpenAI's named replacement, `gpt-6-luna`, and make adding a client or booking wait for a *Confirm* button. Small, tested, and able to go live before January 14 without the rest.
 
+Not done by itself in the end: the whole assistant was ready the same day, so both go live together.
+
 ## What it does
 
 **Answers**, from what is in Halo:
@@ -24,7 +26,7 @@ Change the model to OpenAI's named replacement, `gpt-6-luna`, and make adding a 
 - Tasks and money: time worked, pay, earnings, expenses, progress to the goal.
 - Planning, such as "when could I fit two hours?". It suggests, and changes nothing.
 
-**Changes**, each on its own card with *Confirm* and *Cancel*:
+**Changes**, each on its own card with *Confirm* and *Leave as is* (a button called Cancel was unclear on a card about cancelling an appointment):
 
 | Appointments | Tasks | Other |
 |---|---|---|
@@ -37,7 +39,7 @@ Move appointment
 Jane Doe, Piano Lesson
 Tue, Jan 5, 2:00 PM  ->  Thu, Jan 7, 3:00 PM
 No clashes. Halo won't tell Jane, so let them know.
-[ Confirm ]  [ Cancel ]
+[ Confirm ]  [ Leave as is ]
 ```
 
 **Not possible through the assistant:** deleting anything, changing prices, task rates, settings or repeats, resetting earnings, inviting or removing people, and sending anything to a customer. It says where in Halo to do it.
@@ -49,7 +51,7 @@ No clashes. Halo won't tell Jane, so let them know.
 1. Nothing changes without a tap on *Confirm*. Typing "yes" isn't enough, and the assistant can't tap it.
 2. Halo writes the card from the exact record it will save. The AI only suggests what to do, so a wrong sentence from it can't hide a wrong change.
 3. Halo checks for clashes, working hours and past dates, including times from connected calendars. Clashes are shown on the card and can still be confirmed, as when adding by hand.
-4. It never guesses. Two Janes, an unknown service or a missing time leads to a question.
+4. It never guesses. Two Janes, an unknown service or a missing time leads to a question. The real AI did pick one of two people by itself, so Halo checks what the person typed: if that fits two people, no card is made until they say which.
 5. For a repeating appointment, only the named day is moved, completed or cancelled. The card says so.
 6. If the appointment, task or client changed since the card was made, *Confirm* changes nothing and a new card is offered.
 7. Text written by customers, such as a name on a booking, is never treated as an instruction. If it still misled the AI, rules 1 and 2 stop it from changing anything.
@@ -57,7 +59,9 @@ No clashes. Halo won't tell Jane, so let them know.
 
 ## What the AI company receives
 
-Halo keeps using OpenAI. For each question it gets the conversation so far and what the question needs: names, dates, times, services, task names and amounts. Halo never adds phone numbers, emails, client notes, appointment notes or calendar details. Whatever the person types is sent.
+Halo keeps using OpenAI. For each question it gets the conversation so far and what the question needs: names, dates, times, services, task names and amounts. The assistant never adds phone numbers, emails, client notes, appointment notes or calendar details. Whatever the person types is sent.
+
+A separate, older button does send notes: *Analyze history* on a client's page sends that client's name, preferences and notes to OpenAI when it is tapped. This was missed when the design was first written. The page now says so, and *Hide client names from the AI* covers that button too.
 
 OpenAI's documentation says data sent this way isn't used for training unless the account opts in, and is kept for up to 30 days to check for misuse, longer if the law requires it. Halo asks it not to store conversations beyond that. Halo itself doesn't save the conversation: it is gone after signing out or reloading.
 
@@ -75,7 +79,7 @@ The AI decides which action fits. Halo checks it, writes the card and makes the 
 
 - No database change. Live site stays untouched until the owner says so.
 - The demo explains what it does, and says an account is needed.
-- 60 questions an hour for each account, as now. At the prices OpenAI lists for the new model, a question should cost well under one cent.
+- At least 60 questions an hour for each account. One question can take three trips to the AI, so the server allows 180 trips. At the prices OpenAI lists for the new model, a question should cost well under one cent.
 - Same rules as the other screens: no text under 12px, controls at least 44px, accessible, reduced motion, 390px wide. The chat joins the automatic screen checks it was missing from.
 
 ## How we'll know it works

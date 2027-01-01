@@ -162,7 +162,7 @@ const people = await Promise.all(process.env.HALO_TEST_EMAILS!.split(',').map(as
   let r = await post('/api/auth/email', base, who);
   if (!r.ok) r = await post('/api/auth/signup', base, who);
   if (!r.ok) throw new Error(`Can't sign in as ${email}: ${r.status} ${await r.text()}`);
-  return { cookie: [base, ...r.headers.getSetCookie().map((c) => c.split(';')[0])].filter(Boolean).join('; '), left: Number(process.env.LEFT ?? 60 - SPARE) };
+  return { cookie: [base, ...r.headers.getSetCookie().map((c) => c.split(';')[0])].filter(Boolean).join('; '), left: Number(process.env.LEFT ?? 180 - SPARE) };
 }));
 
 const took: number[] = [];

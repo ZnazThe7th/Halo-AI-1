@@ -32,7 +32,7 @@ test('one account cannot run up an unlimited bill', async () => {
   const { cookie } = await halo.signup();
   const statuses = [];
   for (let i = 0; i < 61; i++) statuses.push((await ask({ messages }, cookie)).status);
-  expect(statuses.filter((s) => s === 200)).toHaveLength(60);
+  expect(statuses.filter((s) => s === 200)).toHaveLength(180);
   expect(statuses.at(-1)).toBe(429);
 });
 
