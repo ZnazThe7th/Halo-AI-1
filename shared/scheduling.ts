@@ -88,18 +88,33 @@ export interface SlotQuery {
   service: Service;
   date: string;
   now: Date;
+  /** When the person is busy in their other calendars, as exact moments in milliseconds. */
+  busy?: [start: number, end: number][];
+}
+
+/** Busy times that fall on a day, in minutes after its midnight. */
+function busyOn(busy: [number, number][], date: string, timeZone: string) {
+  const near = Date.parse(date);
+  return busy.filter(([start, end]) => start < near + 2 * DAY_MS && end > near - DAY_MS).flatMap(([start, end]) => {
+    const from = zonedNow(new Date(start), timeZone);
+    const to = zonedNow(new Date(Math.ceil(end / 60_000) * 60_000), timeZone);
+    if (from.date > date || to.date < date) return [];
+    return { start: from.date < date ? 0 : from.minutes, end: to.date > date ? 24 * 60 : to.minutes };
+  });
 }
 
 /** Start times a customer can book: inside working hours, in the future and clashing with nothing. */
-export function availableSlots({ business, appointments, service, date, now }: SlotQuery): string[] {
+export function availableSlots({ business, appointments, service, date, now, busy: elsewhere = [] }: SlotQuery): string[] {
   if (!isRealDate(date)) return [];
-  const today = zonedNow(now, business.timezone || 'UTC');
+  const timeZone = business.timezone || 'UTC';
+  const today = zonedNow(now, timeZone);
   const daysAhead = (Date.parse(date) - Date.parse(today.date)) / DAY_MS;
   if (daysAhead < 0 || daysAhead > MAX_DAYS_AHEAD) return [];
 
   const busy = appointmentsOn(appointments, date)
     .filter((a) => a.status !== 'CANCELLED')
-    .map((a) => { const start = toMinutes(a.time); return { start, end: start + durationOf(a, business.services) }; });
+    .map((a) => { const start = toMinutes(a.time); return { start, end: start + durationOf(a, business.services) }; })
+    .concat(busyOn(elsewhere, date, timeZone));
   const closes = toMinutes(business.workingHours.end);
   const slots: string[] = [];
   for (let start = toMinutes(business.workingHours.start); start + service.durationMin <= closes; start += SLOT_STEP_MIN) {

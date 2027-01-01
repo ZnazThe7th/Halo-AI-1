@@ -65,3 +65,17 @@ test('open days are the ones with at least one time left', () => {
   expect(days).toEqual(['2027-01-04', '2027-01-06', '2027-01-07', '2027-01-08', '2027-01-09', '2027-01-10', '2027-01-11', '2027-01-12', '2027-01-13', '2027-01-14', '2027-01-15', '2027-01-16']);
   expect(openDays({ business, appointments: [], service: piano, from: 'nonsense', now })).toEqual([]);
 });
+
+test('a time that overlaps something busy elsewhere is not offered', () => {
+  const busy = (from: string, to: string): [number, number][] => [[Date.parse(from), Date.parse(to)]];
+  const query = { business, appointments: [], service: piano, now };
+  const open = (b: [number, number][], date = '2027-01-05') => availableSlots({ ...query, date, busy: b });
+  expect(open(busy('2027-01-05T15:00:00Z', '2027-01-05T16:00:00Z'))).toEqual(['09:00', '11:00', '11:30', '12:00']); // 10 to 11 in New York
+  expect(open(busy('2027-01-05T15:10:00Z', '2027-01-05T15:10:30Z'))).toEqual(['09:00', '10:30', '11:00', '11:30', '12:00']); // Even for a moment
+  expect(open(busy('2027-01-04T22:00:00Z', '2027-01-05T14:30:00Z'))).toEqual(['09:30', '10:00', '10:30', '11:00', '11:30', '12:00']); // Since last night
+  const wholeDay = busy('2027-01-05T05:00:00Z', '2027-01-06T05:00:00Z');
+  expect([open(wholeDay, '2027-01-04').length, open(wholeDay).length, open(wholeDay, '2027-01-06').length]).toEqual([7, 0, 7]);
+  expect(openDays({ ...query, from: '2027-01-04', busy: busy('2027-01-05T05:00:00Z', '2027-01-08T05:00:00Z') }).slice(0, 3)).toEqual(['2027-01-04', '2027-01-08', '2027-01-09']);
+  // Once the clocks have gone forward, 10:00 in New York is 14:00 UTC
+  expect(availableSlots({ ...query, now: new Date('2027-03-10T12:00:00Z'), date: '2027-03-15', busy: busy('2027-03-15T14:00:00Z', '2027-03-15T15:00:00Z') })).toEqual(['09:00', '11:00', '11:30', '12:00']);
+});

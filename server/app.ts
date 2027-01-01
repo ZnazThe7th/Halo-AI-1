@@ -4,6 +4,7 @@ import express from 'express';
 import { hasLists, type AccountData } from '../shared/merge.js';
 import { aiFromEnv, aiRoutes, type Complete } from './ai.js';
 import { authRoutes, currentEmail } from './auth.js';
+import { calendarRoutes } from './calendar.js';
 import { copyRoutes, keepDailyCopy } from './copies.js';
 import { Db } from './db.js';
 import { mailerFromEnv, type SendMail } from './email.js';
@@ -12,7 +13,7 @@ import { errorHandler, HttpError, route } from './http.js';
 import { lookRoutes } from './look.js';
 import { publicRoutes } from './public.js';
 
-export interface Options { now?: () => Date; sendMail?: SendMail | null; complete?: Complete | null }
+export interface Options { now?: () => Date; sendMail?: SendMail | null; complete?: Complete | null; fetch?: typeof fetch }
 
 export function createApp(options: Options = {}): express.Express {
   const app = express();
@@ -25,6 +26,7 @@ export function createApp(options: Options = {}): express.Express {
     now: options.now ?? (() => new Date()),
     sendMail: options.sendMail === undefined ? mailerFromEnv() : options.sendMail,
     complete: options.complete === undefined ? aiFromEnv() : options.complete,
+    fetch: options.fetch,
   };
 
   app.disable('x-powered-by');
@@ -33,6 +35,7 @@ export function createApp(options: Options = {}): express.Express {
   app.use(cookieParser());
 
   authRoutes(app, deps);
+  calendarRoutes(app, deps);
   publicRoutes(app, deps);
   copyRoutes(app, deps);
   teamRoutes(app, deps);

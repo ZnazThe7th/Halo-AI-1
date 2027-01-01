@@ -4,7 +4,8 @@ import type { Express, Request } from 'express';
 import type { BusinessProfile, ClientRating } from '../types.js';
 import { addBooking, cleanText, findService, isEmail, publicBusiness } from '../shared/booking.js';
 import { availableSlots, openDays } from '../shared/scheduling.js';
-import { currentEmail, ip, type AuthDeps } from './auth.js';
+import { currentEmail, ip } from './auth.js';
+import { BOOKING_MS, busyElsewhere, LOOKING_MS, rememberTimezone, type CalendarDeps } from './calendar.js';
 import { sha256, type Account, type Db } from './db.js';
 import { ratingEmail } from './email.js';
 import { HttpError, route } from './http.js';
@@ -16,10 +17,6 @@ const NO_LINK = 'This rating link is not valid.';
 
 interface RatingRequest { user_email: string; appointment_id: string; used: boolean }
 
-const isTimeZone = (tz: unknown): tz is string => {
-  if (typeof tz !== 'string' || !tz) return false;
-  try { new Intl.DateTimeFormat('en', { timeZone: tz }); return true; } catch { return false; }
-};
 const slugify = (name: string) =>
   name.normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f']/g, '').replace(/[^a-z0-9]+/g, '-').slice(0, 40).replace(/^-|-$/g, '') || 'book';
 
@@ -41,7 +38,7 @@ async function bookingSlug(db: Db, email: string, name: string): Promise<string>
   throw new HttpError(503, 'Could not create your link. Please try again.');
 }
 
-export function publicRoutes(app: Express, deps: AuthDeps): void {
+export function publicRoutes(app: Express, deps: CalendarDeps): void {
   const { db, now, sendMail } = deps;
   const bySlug = async (slug: string) => openBusiness(await db().account({ booking_slug: slug }));
 
@@ -51,10 +48,7 @@ export function publicRoutes(app: Express, deps: AuthDeps): void {
     const email = await currentEmail(req, deps);
     const account = await db().account({ email });
     if (!account?.businessProfile?.name) throw new HttpError(400, 'Add your business name in Settings first.');
-    const timezone = req.body?.timezone;
-    if (!account.businessProfile.timezone && isTimeZone(timezone)) {
-      await db().updateAccount(() => db().account({ email }), (a) => ({ ...a, businessProfile: { ...a.businessProfile!, timezone } }));
-    }
+    await rememberTimezone(deps, email, req.body?.timezone);
     const slug = await bookingSlug(db(), email, account.businessProfile.name);
     res.json({ slug, path: `/book/${slug}` });
   }));
@@ -64,24 +58,30 @@ export function publicRoutes(app: Express, deps: AuthDeps): void {
   }));
 
   app.get('/api/public/book/:slug/slots', route(async (req, res) => {
-    const { businessProfile: business, appointments } = await bySlug(req.params.slug);
+    const account = await bySlug(req.params.slug);
+    const { businessProfile: business, appointments } = account;
     const service = findService(business, req.query.serviceId);
-    res.json({ slots: availableSlots({ business, appointments, service, date: String(req.query.date ?? ''), now: now() }) });
+    res.json({ slots: availableSlots({ business, appointments, service, date: String(req.query.date ?? ''), now: now(), busy: await busyElsewhere(deps, account, LOOKING_MS) }) });
   }));
 
   app.get('/api/public/book/:slug/days', route(async (req, res) => {
-    const { businessProfile: business, appointments } = await bySlug(req.params.slug);
+    const account = await bySlug(req.params.slug);
+    const { businessProfile: business, appointments } = account;
     const service = findService(business, req.query.serviceId);
-    res.json({ days: openDays({ business, appointments, service, from: String(req.query.from ?? ''), now: now() }) });
+    res.json({ days: openDays({ business, appointments, service, from: String(req.query.from ?? ''), now: now(), busy: await busyElsewhere(deps, account, LOOKING_MS) }) });
   }));
 
   app.post('/api/public/book/:slug', route(async (req, res) => {
     await db().limit('book', ip(req), 10, 60 * 60);
+    const busy = await busyElsewhere(deps, await bySlug(req.params.slug), BOOKING_MS);
+    let id = '';
     await db().updateAccount(() => db().account({ booking_slug: req.params.slug }), (found) => {
       const account = openBusiness(found);
-      return addBooking(account, account.businessProfile, req.body ?? {}, now());
+      const next = addBooking(account, account.businessProfile, req.body ?? {}, now(), busy);
+      id = next.appointments.at(-1)!.id;
+      return next;
     });
-    res.status(201).json({ booked: true });
+    res.status(201).json({ booked: true, id });
   }));
 
   // ---- Rating ----

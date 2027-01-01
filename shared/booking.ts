@@ -1,7 +1,7 @@
 /** Booking rules shared by the server, which enforces them, and the demo, which only runs in the browser. */
 import type { Appointment, BusinessProfile, Client } from '../types.js';
 import type { AccountData } from './merge.js';
-import { availableSlots, zonedNow } from './scheduling.js';
+import { availableSlots, zonedNow, type SlotQuery } from './scheduling.js';
 
 const MAX_PEOPLE = 20;
 const MAX_NAME = 100;
@@ -49,13 +49,13 @@ function readPeople(value: unknown, allowGroup: boolean): Person[] {
   });
 }
 
-/** Returns the account with the booking added, or throws a BookingError. */
-export function addBooking(data: AccountData, business: BusinessProfile, request: Partial<Record<keyof BookingRequest, unknown>>, now: Date): AccountData {
+/** Returns the account with the booking added last, or throws a BookingError. `busy` is from the owner's other calendars. */
+export function addBooking(data: AccountData, business: BusinessProfile, request: Partial<Record<keyof BookingRequest, unknown>>, now: Date, busy?: SlotQuery['busy']): AccountData {
   const service = findService(business, request.serviceId);
   const people = readPeople(request.people, !!service.pricePerPerson);
   const date = String(request.date);
   const time = String(request.time);
-  if (!availableSlots({ business, appointments: data.appointments, service, date, now }).includes(time)) {
+  if (!availableSlots({ business, appointments: data.appointments, service, date, now, busy }).includes(time)) {
     throw new BookingError(409, 'That time was just taken or is no longer available. Please pick another.');
   }
 
