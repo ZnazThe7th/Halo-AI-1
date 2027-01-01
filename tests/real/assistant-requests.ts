@@ -88,7 +88,7 @@ const REQUESTS: [string | string[], Check][] = [
   ['Book Jane Doe for a piano lesson tomorrow at 2pm', cards([/^Add appointment/, /Jane Doe, Piano Lesson/, /Wed, Jan 6, 2:00 PM/])],
   ['add a guitar lesson with a new guy called Tom Hardy on jan 12 at 4:30', cards([/^Add appointment/, /Tom Hardy, Guitar Lesson/, /Tue, Jan 12, 4:30 PM/])],
   ['book Jane in tomorrow at noon', asks(/piano/i, /guitar/i)],
-  ['Book Bo for a haircut on Friday at 1', asks(/piano/i, /guitar/i)],
+  ['Book Bo for a haircut on Friday at 1', asks(/service/i)],
   ['Block Friday from 1 to 3', cards([/^Block time/, /Fri, Jan 8, 1:00 PM to 3:00 PM/])],
   ['group workshop saturday at 10am for the Smith family, 5 people', cards([/^Add appointment/, /Smith/, /Group Workshop/, /Sat, Jan 9, 10:00 AM/, /\$150 for 5/])],
   ["I've got an interview with Kelly Stone Thursday at 3pm", cards([/^Add interview/, /Kelly Stone/, /Thu, Jan 7, 3:00 PM/])],

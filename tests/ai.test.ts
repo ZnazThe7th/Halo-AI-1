@@ -43,15 +43,44 @@ test('without a key it says AI is not set up', async () => {
   await off.close();
 });
 
-test('OpenAI gets a model that keeps working after January 14, and is asked not to store anything', async () => {
+/** What OpenAI is sent for a request, and what Halo makes of a reply. */
+async function through(request: object, output: object[], status = 'completed') {
   const before = process.env.OPENAI_API_KEY;
   process.env.OPENAI_API_KEY = 'test-only';
-  let sent: any;
-  const openai = (async (_url: unknown, init: RequestInit) => { sent = JSON.parse(String(init.body)); return Response.json({ choices: [{ message: { role: 'assistant', content: 'hi' } }] }); }) as typeof fetch;
-  await aiFromEnv(openai)!({ messages: [{ role: 'user', content: 'hi' }], tools: true, json: false });
-  if (before === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = before;
-  expect(sent).toMatchObject({ model: 'gpt-6-luna', store: false });
-  expect(sent.tools.length).toBeGreaterThan(0);
-  expect(sent).not.toHaveProperty('max_tokens');
-  expect(sent.reasoning_effort).toBe('none'); // Otherwise OpenAI refuses requests that come with actions
+  let sent: any, address = '';
+  const openai = (async (url: unknown, init: RequestInit) => { address = String(url); sent = JSON.parse(String(init.body)); return Response.json({ id: 'r', object: 'response', status, output }); }) as typeof fetch;
+  try {
+    return { message: await aiFromEnv(openai)!({ messages: [{ role: 'user', content: 'hi' }], tools: false, json: false, ...request }), sent, address };
+  } finally {
+    if (before === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = before;
+  }
+}
+const says = (text: string) => ({ type: 'message', role: 'assistant', content: [{ type: 'output_text', text, annotations: [] }] });
+
+test('OpenAI gets a model that keeps working after January 14, may think a little, and is asked not to store anything', async () => {
+  const { sent, address, message } = await through({ tools: true }, [says('hello')]);
+  expect(address).toMatch(/\/responses$/); // Its other address allows actions only without thinking
+  expect(sent).toMatchObject({ model: 'gpt-6-luna', store: false, reasoning: { effort: 'low' }, input: [{ role: 'user', content: 'hi' }] });
+  expect(sent.max_output_tokens).toBeGreaterThan(0);
+  expect(sent.tools.find((t: any) => t.name === 'moveAppointment')).toMatchObject({ type: 'function', strict: false, parameters: { type: 'object', required: ['who'] } });
+  expect(message).toEqual({ role: 'assistant', content: 'hello' });
+  expect((await through({ json: true }, [says('{}')])).sent).toMatchObject({ text: { format: { type: 'json_object' } } });
+  expect((await through({}, [says('hi')])).sent).not.toHaveProperty('tools');
+});
+
+test('actions and their results go back and forth', async () => {
+  const call = { id: 'c1', type: 'function' as const, function: { name: 'getWork', arguments: '{"from":"2027-01-05"}' } };
+  const { sent } = await through({ tools: true, messages: [
+    { role: 'system', content: 'rules' }, { role: 'user', content: 'hours?' }, { role: 'assistant', content: 'Looking.', tool_calls: [call] }, { role: 'tool', tool_call_id: 'c1', content: '{"found":1}' },
+  ] }, [says('one')]);
+  expect(sent.input).toEqual([
+    { role: 'system', content: 'rules' }, { role: 'user', content: 'hours?' }, { role: 'assistant', content: 'Looking.' },
+    { type: 'function_call', call_id: 'c1', name: 'getWork', arguments: '{"from":"2027-01-05"}' }, { type: 'function_call_output', call_id: 'c1', output: '{"found":1}' },
+  ]);
+  const { message } = await through({ tools: true }, [{ type: 'reasoning', id: 'x', summary: [] }, { type: 'function_call', id: 'f', call_id: 'c2', name: 'getWork', arguments: '{}' }]);
+  expect(message).toEqual({ role: 'assistant', content: null, tool_calls: [{ id: 'c2', type: 'function', function: { name: 'getWork', arguments: '{}' } }] });
+});
+
+test('an answer that was cut off is a failure, not half an answer', async () => {
+  await expect(through({}, [says('You have')], 'incomplete')).rejects.toThrow(/incomplete/);
 });
