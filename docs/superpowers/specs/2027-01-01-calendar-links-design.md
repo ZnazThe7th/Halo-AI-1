@@ -52,6 +52,8 @@ It fails if a customer learns what someone is busy with, if a Halo appointment t
 
 If Google's private link turns out to be hours behind, blocking is not reliable enough there. Then it stays off for Google and the choice comes back to the owner: accept the delay, or build approach 3.
 
+**Result, January 1, 2027:** tried once with a real Google calendar. The owner saw a newly added event in Halo after *Check now*. The server log puts connecting the calendar and its last read about three minutes apart, so blocking stays available for Google. Apple and Outlook haven't been tried with a real calendar.
+
 ## Approaches
 
 1. Show Halo in the calendar only. Least to build. Customers can still book over other commitments.
