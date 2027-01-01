@@ -12,7 +12,8 @@ const CODES = '\nClient names are hidden from you. They appear as codes such as 
 const WAITING = 'Halo shows this card to the person with a Confirm button. It is not done yet, and only they can confirm it.';
 
 /** A card, and what it was made from, so it can be made again just before it counts. */
-export interface Prepared { id: string; action: string; input: unknown; card: Card }
+/** `replaces` is the earlier card that this one corrects. */
+export interface Prepared { id: string; action: string; input: unknown; card: Card; replaces?: string }
 export interface Reply { text: string; cards: Prepared[] }
 type Ask = (messages: AiMessage[], options: { tools: boolean }) => Promise<ApiResponse<{ message: AiMessage }>>;
 
@@ -20,6 +21,7 @@ export class Conversation {
   /** As the AI sees it: with names already hidden, if the person wants that. */
   private messages: AiMessage[] = [];
   private codes = new NameCodes();
+  private waiting: Prepared[] = [];
 
   constructor(private world: () => World, private hideNames: () => boolean, private ask: Ask) {}
 
@@ -44,7 +46,12 @@ export class Conversation {
           const input = this.shown(readInput(f.arguments));
           const result = this.run(f.name, input, text, unsure);
           if (!('card' in result)) onlyCards = onlyCards && 'found' in result;
-          else if (!reply.cards.some((c) => sameCard(c.card, result.card))) reply.cards.push({ id: crypto.randomUUID(), action: f.name, input, card: result.card });
+          else if (!reply.cards.some((c) => sameCard(c.card, result.card))) {
+            const { card } = result;
+            const old = this.waiting.find((c) => c.action === f.name && card.basis && c.card.basis === card.basis && c.card.move?.from === card.move?.from && `${c.card.lines}` === `${card.lines}`);
+            reply.cards.push({ id: crypto.randomUUID(), action: f.name, input, card, ...(old ? { replaces: old.id } : {}) });
+            this.waiting = [...this.waiting.filter((c) => c !== old), reply.cards.at(-1)!];
+          }
           const { title, lines, move, notes } = 'card' in result ? result.card : {} as Partial<Card>;
           this.add({ role: 'tool', tool_call_id: id, content: 'card' in result ? { status: WAITING, title, lines, move, notes } : result });
         }
@@ -86,12 +93,16 @@ export class Conversation {
   check({ action, input, card }: Prepared): { ready: Change } | { instead: Prepared } | { gone: true } {
     const again = runAction(action, input, this.world());
     if (!('card' in again)) return { gone: true };
-    return sameCard(card, again.card) ? { ready: again.card.change } : { instead: { id: crypto.randomUUID(), action, input, card: again.card } };
+    if (sameCard(card, again.card)) return { ready: again.card.change };
+    const instead: Prepared = { id: crypto.randomUUID(), action, input, card: again.card };
+    this.waiting.push(instead);
+    return { instead };
   }
 
   /** Tells the AI what became of a card, for the next question. */
-  decided({ card }: Prepared, what: 'confirmed' | 'cancelled' | 'changed'): void {
-    const about = [card.title, ...card.lines, ...(card.move ? [`${card.move.from} to ${card.move.to}`] : [])].join(', ');
+  decided(prepared: Prepared, what: 'confirmed' | 'cancelled' | 'changed'): void {
+    this.waiting = this.waiting.filter((c) => c.id !== prepared.id);
+    const about = inWords(prepared.card);
     this.add({ role: 'system', content: what === 'changed' ? `Out of date, so not done: ${about}` : `The person ${what}: ${about}` });
   }
 
@@ -107,8 +118,13 @@ export class Conversation {
   }
   private shown<T>(value: T): T { return this.hideNames() ? this.codes.showAll(value) : value; }
 
+  private reminder(): string {
+    if (!this.waiting.length) return '';
+    return `\n\nWaiting to be confirmed, so not done yet:\n${this.waiting.map((c) => `- ${inWords(c.card)}`).join('\n')}\nIf the person corrects one of these, use its action again with everything that still holds, such as the new day or time, and only their correction changed.`;
+  }
+
   private async next(): Promise<AiMessage> {
-    const system: AiMessage = { role: 'system', content: this.sent(instructions(this.world())) + (this.hideNames() ? CODES : '') };
+    const system: AiMessage = { role: 'system', content: this.sent(instructions(this.world()) + this.reminder()) + (this.hideNames() ? CODES : '') };
     // The oldest questions go first. It always starts at a question, so a result never loses what it belongs to
     let recent = this.messages;
     while (recent.length > MAX_MESSAGES || JSON.stringify([system, ...recent]).length > MAX_CHARS) {
@@ -121,6 +137,8 @@ export class Conversation {
     return data.message;
   }
 }
+
+const inWords = ({ title, lines, move }: Card) => [title, ...lines, ...(move ? [`${move.from} to ${move.to}`] : [])].join(', ');
 
 /** Leaves out a day or time the person didn't mention, because the AI can look one up and then seem sure. */
 function onlySaid(input: { date?: unknown; time?: unknown }, typed: Set<string>, { now, zone }: World): object {

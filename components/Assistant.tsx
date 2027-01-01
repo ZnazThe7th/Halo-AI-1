@@ -14,7 +14,7 @@ type Item = { id: string } & (
   | { kind: 'me'; text: string }
   | { kind: 'halo'; text: string }
   | { kind: 'problem'; text: string; question?: string }
-  | { kind: 'card'; prepared: Prepared; state: 'open' | 'confirmed' | 'cancelled' | 'changed'; result?: string }
+  | { kind: 'card'; prepared: Prepared; state: 'open' | 'confirmed' | 'cancelled' | 'changed' | 'replaced'; result?: string }
 );
 type NewItem = Item extends infer I ? I extends Item ? Omit<I, 'id'> : never : never;
 
@@ -69,6 +69,8 @@ const Assistant: React.FC<AssistantProps> = ({ open, onClose, signedIn, onSignIn
     try {
       await readBusy();
       const reply = await chat.send(text);
+      const old = new Set(reply.cards.map((c) => c.replaces));
+      setItems((now) => now.map((i) => (i.kind === 'card' && i.state === 'open' && old.has(i.prepared.id) ? { ...i, state: 'replaced' } : i)));
       add(...reply.cards.map((prepared): NewItem => ({ kind: 'card', prepared, state: 'open' })), ...(reply.text ? [{ kind: 'halo' as const, text: reply.text }] : []));
     } catch (e) {
       add({ kind: 'problem', text: (e as Error).message || FAILED, question: text });
@@ -162,7 +164,7 @@ const ChangeCard: React.FC<{ item: Extract<Item, { kind: 'card' }>; onDecide: (y
       ) : (
         <p role="status" className="note mt-3 flex items-center gap-2">
           {item.state === 'confirmed' && <Check className="w-5 h-5 text-accent" />}
-          {item.state === 'confirmed' ? `Done.${item.result ? ` ${item.result}` : ''}` : item.state === 'cancelled' ? 'Nothing was changed.' : 'Out of date. Nothing was changed.'}
+          {item.state === 'confirmed' ? `Done.${item.result ? ` ${item.result}` : ''}` : item.state === 'replaced' ? 'Replaced by the card below.' : item.state === 'cancelled' ? 'Nothing was changed.' : 'Out of date. Nothing was changed.'}
         </p>
       )}
     </section>

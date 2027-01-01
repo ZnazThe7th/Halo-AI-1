@@ -200,3 +200,23 @@ test('a date the AI looked up itself does not settle which person was meant, but
   expect(await move({ who: 'Sarah', date: '2027-01-06', toDate: '2027-01-11', toTime: '10:00' })).toBe(0);
   for (const said of ['cancel sarah tomorrow', 'cancel sarah on Wed', "cancel Wednesday's lesson with sarah", 'cancel sarah on the 6th', 'cancel sarah at 11', 'cancel sarah 1/6']) expect([said, await guess(said, chen)]).toEqual([said, 1]);
 });
+
+test('the AI is reminded which cards still wait, so a correction builds on them, and the old card is replaced', async () => {
+  const { chat, sent } = talk([
+    { tool_calls: [call('moveAppointment', MOVE)] }, { content: 'ok' },
+    { tool_calls: [call('moveAppointment', { ...MOVE, toDate: '2027-01-07' })] }, { content: 'ok' }, { content: 'hi' },
+  ]);
+  const [first] = (await chat.send('move Jane to Friday at 3')).cards;
+  const second = await chat.send('no, thursday');
+  expect(sent[2][0].content).toMatch(/Waiting to be confirmed.*Move appointment, Jane Doe, Piano Lesson, Tue, Jan 5, 2:00 PM to Fri, Jan 8, 3:00 PM/s);
+  expect(second.cards[0].replaces).toBe(first.id);
+  chat.decided(second.cards[0], 'confirmed');
+  await chat.send('hi');
+  expect(sent[4][0].content).not.toMatch(/Waiting to be confirmed/);
+});
+
+test('two days of the same repeating appointment are two separate cards', async () => {
+  const weekly = world([visit('w', 'Wes Hill', '2026-12-30', '15:00', { recurrence: { frequency: 'WEEKLY', interval: 1 } })]);
+  const { chat } = talk([{ tool_calls: [call('cancelAppointment', { who: 'Wes Hill', date: '2027-01-06' }, '1'), call('cancelAppointment', { who: 'Wes Hill', date: '2027-01-13' }, '2')] }, { content: 'ok' }], { world: () => weekly });
+  expect((await chat.send('cancel Wes Hill this week and next')).cards.map((c) => c.replaces)).toEqual([undefined, undefined]);
+});

@@ -163,7 +163,7 @@ function findVisit(input: Input, w: World, past: boolean, allowed: (a: Appointme
     const real = who && (date || time) ? openOn(today, AHEAD_DAYS, null).filter((a) => matching(who, a.clientNames?.length ? a.clientNames : [a.clientName]).length) : [];
     ask(`There is no open appointment${who ? ` for ${who}` : ''}${date ? ` on ${day(date, w)}` : ''}${time ? ` at ${formatTime(time)}` : ''}.${real.length ? ` There is: ${real.slice(0, MAX_CHOICES).map((a) => `${whoOf(a)} on ${when(a, w)}`).join('; ')}. A card that wasn't confirmed changed nothing.` : ''}`);
   }
-  if (found.length > 1) ask(`There is more than one: ${found.slice(0, MAX_CHOICES).map((a) => `${whoOf(a)} on ${when(a, w)}`).join('; ')}. If the person's words settle which one, use its date. Otherwise ask them.`);
+  if (found.length > 1) ask(`There is more than one: ${found.slice(0, MAX_CHOICES).map((a) => `${whoOf(a)} on ${when(a, w)}`).join('; ')}. If the person's words settle which one, such as "this week", use its date. Otherwise ask them.`);
   const visit = found[0];
   return { visit, saved: w.account.appointments.find((a) => a.id === visit.id)! };
 }

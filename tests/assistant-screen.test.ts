@@ -9,6 +9,7 @@ const NOW = new Date('2027-01-05T10:20:00');
 const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const ai = assistantFor({
   'move Jane to Friday at 3': [{ action: 'moveAppointment', input: { who: 'Jane', toDate: '2027-01-08', toTime: '15:00' } }],
+  'no, thursday': [{ action: 'moveAppointment', input: { who: 'Jane', toDate: '2027-01-07', toTime: '15:00' } }],
   'cancel Jane': [{ action: 'cancelAppointment', input: { who: 'Jane' } }],
   'start emails': [{ action: 'startTask', input: { task: 'Email', rate: 600 } }],
   'finish it': [{ action: 'finishTask', input: {} }],
@@ -79,6 +80,18 @@ test.concurrent('a card made before a change elsewhere does nothing, and a new o
   expect((await saved(o.cookie)).appointments[0]).toMatchObject({ date: '2027-01-05', time: '16:00' });
   await card(chat, 'Move appointment').last().getByRole('button', { name: 'Confirm' }).click();
   await expect.poll(async () => (await saved(o.cookie)).appointments[0].date).toBe('2027-01-08');
+}, 40_000);
+
+test.concurrent('a corrected card replaces the one before it', async ({ expect }) => {
+  const o = await owner();
+  const { chat, say } = await chatOf(o.email);
+  await say('move Jane to Friday at 3');
+  await card(chat, 'Move appointment').getByText('Fri, Jan 8, 3:00 PM').waitFor();
+  await say('no, thursday');
+  await chat.getByText('Replaced by the card below.').waitFor();
+  expect(await chat.getByRole('button', { name: 'Confirm' }).count()).toBe(1);
+  await chat.getByRole('button', { name: 'Confirm' }).click();
+  await expect.poll(async () => (await saved(o.cookie)).appointments[0].date).toBe('2027-01-07');
 }, 40_000);
 
 test.concurrent('the clock, a client and an expense', async ({ expect }) => {
