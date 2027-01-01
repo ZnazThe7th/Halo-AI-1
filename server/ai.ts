@@ -4,8 +4,9 @@ import OpenAI from 'openai';
 import { currentEmail, type AuthDeps } from './auth.js';
 import { HttpError, route } from './http.js';
 
-const AI_MODEL = 'gpt-4o';
-const MAX_REPLY_TOKENS = 800;
+const AI_MODEL = 'gpt-6-luna';
+/** Counts the model's own thinking too, so it is more than the longest answer. */
+const MAX_REPLY_TOKENS = 4000;
 const MAX_MESSAGES = 60;
 const MAX_CHARS = 50_000;
 const PER_HOUR = 60;
@@ -58,13 +59,13 @@ const TOOLS: OpenAI.Chat.Completions.ChatCompletionTool[] = [
   }
 ];
 
-export function aiFromEnv(): Complete | null {
+export function aiFromEnv(send?: typeof fetch): Complete | null {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) return null;
-  const openai = new OpenAI({ apiKey });
+  const openai = new OpenAI({ apiKey, fetch: send });
   return async ({ messages, tools, json }) => {
     const r = await openai.chat.completions.create({
-      model: AI_MODEL, max_tokens: MAX_REPLY_TOKENS, messages,
+      model: AI_MODEL, max_completion_tokens: MAX_REPLY_TOKENS, store: false, messages,
       ...(tools ? { tools: TOOLS, tool_choice: 'auto' as const } : {}),
       ...(json ? { response_format: { type: 'json_object' as const } } : {}),
     });

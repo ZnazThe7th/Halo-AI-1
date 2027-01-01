@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, expect, test } from 'vitest';
+import { aiFromEnv } from '../server/ai';
 import { startHalo, type Halo } from './support/halo';
 
 let halo: Halo;
@@ -40,4 +41,16 @@ test('without a key it says AI is not set up', async () => {
   const { cookie } = await off.signup();
   expect((await off.call('POST', '/api/ai/chat', { cookie, body: { messages } })).status).toBe(503);
   await off.close();
+});
+
+test('OpenAI gets a model that keeps working after January 14, and is asked not to store anything', async () => {
+  const before = process.env.OPENAI_API_KEY;
+  process.env.OPENAI_API_KEY = 'test-only';
+  let sent: any;
+  const openai = (async (_url: unknown, init: RequestInit) => { sent = JSON.parse(String(init.body)); return Response.json({ choices: [{ message: { role: 'assistant', content: 'hi' } }] }); }) as typeof fetch;
+  await aiFromEnv(openai)!({ messages: [{ role: 'user', content: 'hi' }], tools: true, json: false });
+  if (before === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = before;
+  expect(sent).toMatchObject({ model: 'gpt-6-luna', store: false });
+  expect(sent.tools.length).toBeGreaterThan(0);
+  expect(sent).not.toHaveProperty('max_tokens');
 });
