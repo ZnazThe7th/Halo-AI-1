@@ -157,12 +157,12 @@ const ChangeCard: React.FC<{ item: Extract<Item, { kind: 'card' }>; onDecide: (y
       {open ? (
         <div className="flex gap-2.5 mt-4">
           <button type="button" onClick={() => onDecide(true)} className="btn flex-1">Confirm</button>
-          <button type="button" onClick={() => onDecide(false)} className="btn btn-quiet flex-1 !bg-quiet">Cancel</button>
+          <button type="button" onClick={() => onDecide(false)} className="btn btn-quiet flex-1">Leave as is</button>
         </div>
       ) : (
         <p role="status" className="note mt-3 flex items-center gap-2">
           {item.state === 'confirmed' && <Check className="w-5 h-5 text-accent" />}
-          {item.state === 'confirmed' ? `Done.${item.result ? ` ${item.result}` : ''}` : item.state === 'cancelled' ? 'Cancelled. Nothing was changed.' : 'Out of date. Nothing was changed.'}
+          {item.state === 'confirmed' ? `Done.${item.result ? ` ${item.result}` : ''}` : item.state === 'cancelled' ? 'Nothing was changed.' : 'Out of date. Nothing was changed.'}
         </p>
       )}
     </section>

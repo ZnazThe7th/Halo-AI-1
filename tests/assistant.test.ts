@@ -235,3 +235,9 @@ test('when Halo books a different length than asked, the card says so', () => {
   expect(c.notes).toContain('Halo books a meeting for 30 minutes, so this ends at 1:30 PM.');
   expect(card('addToCalendar', { type: 'meeting', who: 'Accountant', date: '2027-01-08', time: '13:00', until: '13:30' }).notes.join()).not.toMatch(/Halo books/);
 });
+
+test('a move that names the new day as the day it is on now still finds the appointment', () => {
+  const c = card('moveAppointment', { who: 'Jane Doe', date: '2027-01-08', toTime: '15:00' });
+  expect(c.move).toEqual({ from: 'Tue, Jan 5, 2:00 PM', to: 'Fri, Jan 8, 3:00 PM' });
+  expect(problem('cancelAppointment', { who: 'Jane Doe', date: '2027-01-08' })).toMatch(/no open appointment/);
+});

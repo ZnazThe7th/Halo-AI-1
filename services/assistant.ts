@@ -1,5 +1,5 @@
 /** One conversation with the assistant. It lives only in this tab, and can prepare cards but never change anything. */
-import { instructions, runAction, sameCard, type Card, type Change, type World } from '../shared/assistant';
+import { instructions, runAction, sameCard, type Card, type Change, type Result, type World } from '../shared/assistant';
 import { NameCodes, savedNames } from '../shared/names';
 import type { AiMessage, ApiResponse } from './apiService';
 
@@ -8,7 +8,7 @@ const MAX_ROUNDS = 6;
 const MAX_CHARS = 45_000;
 const MAX_MESSAGES = 55;
 const CODES = '\nClient names are hidden from you. They appear as codes such as Client 1. Use the codes exactly as written, and never ask for the real names.';
-const WAITING = 'Halo shows this card to the person with Confirm and Cancel. It is not done yet, and only they can confirm it.';
+const WAITING = 'Halo shows this card to the person with a Confirm button. It is not done yet, and only they can confirm it.';
 
 /** A card, and what it was made from, so it can be made again just before it counts. */
 export interface Prepared { id: string; action: string; input: unknown; card: Card }
@@ -26,6 +26,7 @@ export class Conversation {
     const before = this.messages.length;
     const reply: Reply = { text: '', cards: [] };
     let onlyCards = true;
+    const unsure = new Map<string, string>(); // Names the person has to choose between, and what Halo asks
     this.add({ role: 'user', content: text });
     try {
       for (let round = 0; round < MAX_ROUNDS; round++) {
@@ -40,7 +41,7 @@ export class Conversation {
         }
         for (const { id, function: f } of answer.tool_calls) {
           const input = this.shown(readInput(f.arguments));
-          const result = runAction(f.name, input, this.world());
+          const result = this.run(f.name, input, text, unsure);
           if (!('card' in result)) onlyCards = onlyCards && 'found' in result;
           else if (!reply.cards.some((c) => sameCard(c.card, result.card))) reply.cards.push({ id: crypto.randomUUID(), action: f.name, input, card: result.card });
           const { title, lines, move, notes } = 'card' in result ? result.card : {} as Partial<Card>;
@@ -54,6 +55,26 @@ export class Conversation {
       else return reply;
       throw e;
     }
+  }
+
+  /** The AI may not choose between two people with the same name. Only the person can, in their next message. */
+  private run(action: string, input: unknown, said: string, unsure: Map<string, string>): Result {
+    const who = (input as { who?: unknown } | null)?.who;
+    const name = typeof who === 'string' ? who.trim().toLowerCase() : '';
+    if (unsure.has(name)) return { problem: unsure.get(name)! };
+    // What the person typed of this name. "Sarah" can be two people where the AI filled in "Sarah Chen"
+    const typed = new Set(said.toLowerCase().match(/[\p{L}\p{N}]+/gu));
+    const heard = name.split(/\s+/).filter((word) => typed.has(word)).join(' ');
+    const tries = [...(heard && heard !== name ? [{ ...input as object, who: heard }] : []), input];
+    let result: Result = { problem: '' };
+    for (const attempt of tries) {
+      result = runAction(action, attempt, this.world());
+      if ('between' in result && result.between) {
+        for (const one of result.between) unsure.set(one.toLowerCase(), result.problem);
+        return { problem: result.problem };
+      }
+    }
+    return result;
   }
 
   /** Makes the card again from what is in Halo now. Only the very same card may be carried out. */

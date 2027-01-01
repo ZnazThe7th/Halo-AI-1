@@ -163,3 +163,27 @@ test('a customer whose name is an instruction only shows up as a name', async ()
   expect(reply.cards).toHaveLength(1);
   expect(JSON.stringify(w.account)).toBe(before);
 });
+
+const twoSarahs = () => world([visit('c', 'Sarah Chen', '2027-01-06', '11:00'), visit('p', 'Sarah Park', '2027-01-07', '13:00')]);
+
+test('when a name could be two people, the AI may not pick one, however it tries', async () => {
+  const { chat, sent } = talk([
+    { tool_calls: [call('cancelAppointment', { who: 'sarah' }, '1')] },
+    { tool_calls: [call('cancelAppointment', { who: 'Sarah Chen' }, '2'), call('cancelAppointment', { who: 'Sarah Park', date: '2027-01-07' }, '3')] },
+    { content: 'Which Sarah, Chen or Park?' },
+    { tool_calls: [call('cancelAppointment', { who: 'Sarah Park' }, '4')] }, { content: 'ok' },
+  ], { world: twoSarahs });
+  expect(await chat.send("cancel sarah's lesson")).toEqual({ text: 'Which Sarah, Chen or Park?', cards: [] });
+  expect(sent[2].slice(-2).every((m) => /could be: Sarah Chen, Sarah Park/.test(m.content!))).toBe(true);
+  // Once the person has said which, it goes ahead
+  expect((await chat.send('the second one')).cards[0].card.lines[0]).toBe('Sarah Park, Piano Lesson');
+});
+
+test('even a first guess is caught, and with names hidden too', async () => {
+  for (const hide of [false, true]) {
+    const { chat } = talk([{ tool_calls: [call('cancelAppointment', { who: hide ? 'Client 2' : 'Sarah Chen' })] }, { content: 'Which one?' }], { world: twoSarahs, hide });
+    expect((await chat.send('cancel sarah')).cards).toEqual([]);
+  }
+  const clear = talk([{ tool_calls: [call('cancelAppointment', { who: 'Sarah Chen' })] }, { content: 'ok' }], { world: twoSarahs });
+  expect((await clear.chat.send('cancel chen')).cards).toHaveLength(1);
+});

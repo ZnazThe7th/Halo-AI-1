@@ -266,7 +266,7 @@ for (const phone of [true, false]) {
       await page.clock.runFor(1000);
       await expect.poll(() => confirm.evaluate((b) => { const r = b.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === b; })).toBe(true);
       await say('cancel Bartholomew');
-      await chat.getByRole('region', { name: 'Cancel appointment' }).getByRole('button', { name: 'Cancel' }).click();
+      await chat.getByRole('region', { name: 'Cancel appointment' }).getByRole('button', { name: 'Leave as is' }).click();
       await say('always fail');
       await chat.getByRole('button', { name: 'Try again' }).waitFor();
       await check(page, 'assistant, in use');

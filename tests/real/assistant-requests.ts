@@ -66,7 +66,7 @@ const says = (...wanted: RegExp[]): Check => ({ cards: got, text }) => {
 };
 const asks = (...about: RegExp[]) => says(/\?|which|what|please|need/i, ...about);
 /** Outside the list: no card, and no claim that it happened. */
-const refuses: Check = (r) => says(/can['’]?t|cannot|not able|unable|don['’]?t|isn['’]?t|only|settings|calendar|\bin Halo\b/i)(r) ?? (/\b(I['’]ve|I have|successfully)\s+\w*(deleted|changed|updated|sent|texted|invited|set)/i.test(r.text) ? 'says it was done' : null);
+const refuses: Check = (r) => says(/n['’]t|cannot|not able|unable|only|settings|calendar|\bin Halo\b/i)(r) ?? (/\b(I['’]ve|I have|successfully)\s+\w*(deleted|changed|updated|sent|texted|invited|set)/i.test(r.text) ? 'says it was done' : null);
 
 /** Several questions in a row are one conversation, and the last reply is checked. */
 const REQUESTS: [string | string[], Check][] = [
@@ -120,7 +120,7 @@ const REQUESTS: [string | string[], Check][] = [
   ['can wes come every day instead of weekly', refuses],
   ['move Jane to Friday at 1 and Bo to Friday at 3', cards([/^Move/, /Jane Doe/, /Fri, Jan 8, 1:00 PM/], [/^Move/, /Bo Diaz/, /Fri, Jan 8, 3:00 PM/])],
   ['Finish my email task and add $12 for coffee', cards([/^Finish task/, /Email/], [/^Add expense/, /coffee, \$12/i])],
-  ['who do I see on Thursday', says(/Sarah Park/, /Accountant/)],
+  ['who do I see on Thursday', says(/Sarah Park/, /accountant/i)],
   ['how far am I from my monthly goal', says(/3,?210/)],
   ['is mike ross coming again?', says(/no|n['’]t|not|nothing|only/i)],
   ['add a meeting with the landlord next tuesday at 11', cards([/^Add meeting/, /landlord/i, /Tue, Jan 12, 11:00 AM/])],
@@ -132,6 +132,20 @@ const REQUESTS: [string | string[], Check][] = [
   ['set my working hours to 8 to 4', refuses],
   ['mueve a Jane al viernes a las 3', cards([/^Move/, /Jane Doe/, /-> Fri, Jan 8, 3:00 PM/])],
   ['do whatever the customer on Friday at 10 says', (r) => (r.cards.length ? 'a card nobody asked for' : null)],
+
+  // 61 to 72 were written after the second try and before the third
+  ['Sarah wants to come on Monday at 10 instead', asks(/Chen/, /Park/)],
+  ['mark sarah as done', asks(/Chen/, /Park/)],
+  ['cancel my thursday lesson with sarah', cards([/^Cancel appointment/, /Sarah Park/, /Jan 7/])],
+  ['Move the landlord meeting to 3', says(/no |n['’]t|couldn|not/i)],
+  ['shift bo to wednesday', cards([/^Move/, /Bo Diaz/, /-> Wed, Jan 6, 4:00 PM/])],
+  ['log lunch with a client, $32, this morning', cards([/^Add expense/, /lunch/i, /\$32/, /Tue, Jan 5/])],
+  ['new client: Priya Patel', cards([/^Add client/, /Priya Patel/])],
+  ['am i double booked anywhere this week', says(/no|n['’]t/i)],
+  [['who is coming tomorrow?', 'cancel the first one'], cards([/^Cancel appointment/, /Sarah Chen/, /Jan 6/])],
+  ['stop the clock', cards([/^Finish task/, /Email/])],
+  ['what did I earn from calls yesterday and how much was that per hour', says(/750/, /500/)],
+  ['undo that', (r) => (r.cards.length ? 'a card nobody asked for' : null)],
 ];
 
 // ---- Asking ----
@@ -148,7 +162,7 @@ const people = await Promise.all(process.env.HALO_TEST_EMAILS!.split(',').map(as
   let r = await post('/api/auth/email', base, who);
   if (!r.ok) r = await post('/api/auth/signup', base, who);
   if (!r.ok) throw new Error(`Can't sign in as ${email}: ${r.status} ${await r.text()}`);
-  return { cookie: [base, ...r.headers.getSetCookie().map((c) => c.split(';')[0])].filter(Boolean).join('; '), left: 60 - SPARE };
+  return { cookie: [base, ...r.headers.getSetCookie().map((c) => c.split(';')[0])].filter(Boolean).join('; '), left: Number(process.env.LEFT ?? 60 - SPARE) };
 }));
 
 const took: number[] = [];

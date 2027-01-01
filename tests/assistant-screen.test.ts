@@ -54,12 +54,12 @@ test.concurrent('moving an appointment happens only after Confirm', async ({ exp
   await chat.getByText('move Jane to Friday at 3').waitFor();
 }, 40_000);
 
-test.concurrent('Cancel on a card changes nothing', async ({ expect }) => {
+test.concurrent('Leave as is on a card changes nothing', async ({ expect }) => {
   const o = await owner();
   const { chat, say } = await chatOf(o.email);
   await say('cancel Jane');
-  await card(chat, 'Cancel appointment').getByRole('button', { name: 'Cancel' }).click();
-  await chat.getByText('Cancelled. Nothing was changed.').waitFor();
+  await card(chat, 'Cancel appointment').getByRole('button', { name: 'Leave as is' }).click();
+  await chat.getByText('Nothing was changed.').waitFor();
   expect((await saved(o.cookie)).appointments[0].status).toBe('CONFIRMED');
 }, 40_000);
 
