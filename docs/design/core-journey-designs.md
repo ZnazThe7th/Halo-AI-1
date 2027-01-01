@@ -2,6 +2,8 @@
 
 Status: **waiting for approval**. Nothing here is built yet.
 
+Boards: [Figma, before and after](https://www.figma.com/design/KjMUfbkkL1KzHs2gchqBer?node-id=2-2)
+
 *Reviewed in one pass instead of two independent reviews, because no second reviewer was requested for this work.*
 
 Screens were captured from the real app with sample data at a fixed time (Tuesday 5 January 2027, 10:20), on a 390×844 phone and a 1280×860 computer.
@@ -48,7 +50,8 @@ Usability score: **21 out of 40** (Nielsen's ten heuristics, 0 to 4 each). The s
 - **Time zone picker** in the calendar is removed. It changes a label but never converts a time.
 - The slogan and clock are removed from Today.
 - Tapping a day in the calendar selects it. **Add** creates an appointment for that day.
-- Phone labels "Home", "Cal" and "Biz" become "Today", "Calendar" and "Business".
+- Phone labels "Home", "Cal" and "Biz" become "Today", "Calendar" and "Business". On a computer, "Dashboard" becomes "Today" and "Order page" becomes "Booking page".
+- Coloured status badges become words, shown only when something needs attention ("Not confirmed yet").
 
 ## Where the ideas come from
 
