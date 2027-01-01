@@ -3,8 +3,8 @@ import React, { useState } from 'react';
 import { BusinessProfile, Service } from '../types';
 import type { Look } from '../shared/look';
 import DailyCopies from './DailyCopies';
-import FirmSettings from './FirmSettings';
-import type { MyFirm } from '../shared/firm';
+import TeamSettings from './TeamSettings';
+import type { MyTeam } from '../shared/team';
 import LookPicker from './LookPicker';
 import TaskSettings from './TaskSettings';
 import { Plus, X, Edit3, Trash2, Store, DollarSign, Timer, Calculator, Palette, Camera, Upload, LogOut, Mail, Bell } from 'lucide-react';
@@ -18,13 +18,13 @@ interface SettingsViewProps {
   onChangeLook: (look: Look) => void;
   lookSaveFailed: boolean;
   onRestoreCopy: (id: string) => Promise<string | undefined>;
-  firm: MyFirm | null;
+  team: MyTeam | null;
   saveFirst: () => Promise<unknown>;
-  onFirmStarted: (firm: MyFirm) => void;
-  onOpenFirm: () => void;
+  onTeamStarted: (team: MyTeam) => void;
+  onOpenTeam: () => void;
 }
 
-const SettingsView: React.FC<SettingsViewProps> = ({ business, onUpdate, onLogout, isAuthenticated, look, onChangeLook, lookSaveFailed, onRestoreCopy, firm, saveFirst, onFirmStarted, onOpenFirm }) => {
+const SettingsView: React.FC<SettingsViewProps> = ({ business, onUpdate, onLogout, isAuthenticated, look, onChangeLook, lookSaveFailed, onRestoreCopy, team, saveFirst, onTeamStarted, onOpenTeam }) => {
   // Modal States
   const [isLookOpen, setIsLookOpen] = useState(false);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
@@ -326,8 +326,8 @@ const SettingsView: React.FC<SettingsViewProps> = ({ business, onUpdate, onLogou
       </section>
 
       {/* Account Actions */}
-      <TaskSettings business={business} firm={firm} onUpdate={onUpdate} />
-      {(isAuthenticated || firm) && <FirmSettings firm={firm} prepare={saveFirst} onStarted={onFirmStarted} onOpen={onOpenFirm} />}
+      <TaskSettings business={business} team={team} onUpdate={onUpdate} />
+      {(isAuthenticated || team) && <TeamSettings team={team} prepare={saveFirst} onStarted={onTeamStarted} onOpen={onOpenTeam} />}
       {isAuthenticated && <DailyCopies onRestore={onRestoreCopy} />}
 
       {isAuthenticated && (

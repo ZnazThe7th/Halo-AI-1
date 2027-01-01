@@ -4,6 +4,7 @@ import type { Page } from 'playwright-core';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { ART_LIMITS, DESIGNS } from '../shared/look';
 import { goTo, startSite, type Site } from './support/browser';
+import { busyTeam } from './support/team';
 
 const NOW = new Date('2027-01-05T10:20:00');
 let site: Site;
@@ -172,8 +173,9 @@ for (const color of ['#ffffff', '#fbf3e0', '#fde6ea', '#0c2a1d', '#5b2a86']) {
     const page = await site.open('/', { at: NOW });
     await site.signIn(page, me.email);
     await page.emulateMedia({ reducedMotion: 'reduce' });
+    const mine = page;
     const faint: string[] = [];
-    const check = async (where: string) => {
+    const check = async (where: string, page: Page = mine) => {
       await page.clock.runFor(2000);
       await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().endTime !== Infinity).map((a) => a.finished.catch(() => null))));
       const { violations } = await new AxeBuilder({ page: page as never }).withRules(['color-contrast']).analyze();
@@ -185,6 +187,12 @@ for (const color of ['#ffffff', '#fbf3e0', '#fde6ea', '#0c2a1d', '#5b2a86']) {
     await goTo(page, 'Settings'); await page.getByText('Edit Profile').click(); await check('Edit profile'); await page.reload();
     await goTo(page, 'Today'); await page.getByRole('button', { name: "Ask Halo's assistant" }).click(); await check('Assistant'); await page.reload();
     await page.getByRole('button', { name: 'Tutorial' }).click(); await check('Tutorial');
+
+    const { owner } = await busyTeam(site);
+    await site.halo.call('PUT', '/api/look', { cookie: owner.cookie, body: { color, design: null } });
+    const desk = await site.open('/', { at: NOW });
+    await site.signIn(desk, owner.email);
+    for (const screen of ['My Business', 'Team']) { await goTo(desk, screen); if (screen === 'Team') await desk.getByText('Waiting to join').waitFor(); await check(screen, desk); }
     expect(faint).toEqual([]);
   }, 60_000);
 }

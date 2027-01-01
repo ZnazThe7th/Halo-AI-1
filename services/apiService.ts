@@ -1,5 +1,5 @@
 /** Everything the browser asks Halo's server for. Always same-origin: Vite forwards /api in development. */
-import type { MyFirm, PersonMonth, Totals } from '../shared/firm';
+import type { MyTeam, PersonMonth, Totals } from '../shared/team';
 import type { AccountData } from '../shared/merge';
 import type { Look } from '../shared/look';
 import type { BookingRequest, PublicBusiness } from '../shared/booking';
@@ -108,18 +108,18 @@ export const listCopies = () => request<DailyCopy[]>('GET', '/copies');
 export const makeCopy = () => request<{ success: boolean }>('POST', '/copies');
 export const restoreDailyCopy = (id: string) => request<{ success: boolean }>('POST', `/copies/${encodeURIComponent(id)}/restore`);
 
-// ---- Shared firm ----
+// ---- Shared team ----
 
-export interface FirmInvite { id: string; email: string | null; expiresAt: string }
+export interface TeamInvite { id: string; email: string | null; expiresAt: string }
 /** Members are sent the month and totals, or no totals while too few people have earned something. Owners are sent people too. */
-export interface FirmPage { month: string; totals: Totals | null; people?: PersonMonth[]; invites?: FirmInvite[] }
-type FirmReply = Promise<ApiResponse<{ firm: MyFirm }>>;
+export interface TeamPage { month: string; totals: Totals | null; people?: PersonMonth[]; invites?: TeamInvite[] }
+type TeamReply = Promise<ApiResponse<{ team: MyTeam }>>;
 type Done = Promise<ApiResponse<{ success: boolean }>>;
 
-/** What the Firm page needs. The demo has its own. */
-export interface FirmSource {
-  month(month: string): Promise<ApiResponse<FirmPage>>;
-  update(change: { name?: string; tasks?: TaskType[]; roundUp?: boolean }): FirmReply;
+/** What the Team page needs. The demo has its own. */
+export interface TeamSource {
+  month(month: string): Promise<ApiResponse<TeamPage>>;
+  update(change: { name?: string; tasks?: TaskType[]; roundUp?: boolean }): TeamReply;
   invite(email?: string): Promise<ApiResponse<{ id: string; path: string; emailed: boolean }>>;
   cancelInvite(id: string): Done;
   remove(email: string): Done;
@@ -127,16 +127,16 @@ export interface FirmSource {
   close(): Done;
 }
 
-export const firmApi = {
-  get: () => request<{ firm: MyFirm | null }>('GET', '/firm'),
-  start: (name: string): FirmReply => request('POST', '/firm', { name }),
-  invitation: (token: string) => request<{ firm: string; owner: string }>('GET', `/public/join/${encodeURIComponent(token)}`),
-  join: (token: string): FirmReply => request('POST', '/firm/join', { token }),
-  month: (month: string) => request<FirmPage>('GET', `/firm/month?month=${month}`),
-  update: (change: object) => request<{ firm: MyFirm }>('PUT', '/firm', change),
-  invite: (email?: string) => request<{ id: string; path: string; emailed: boolean }>('POST', '/firm/invites', { email }),
-  cancelInvite: (id: string) => request<{ success: boolean }>('DELETE', `/firm/invites/${encodeURIComponent(id)}`),
-  remove: (email: string) => request<{ success: boolean }>('DELETE', `/firm/members/${encodeURIComponent(email)}`),
-  leave: () => request<{ success: boolean }>('POST', '/firm/leave'),
-  close: () => request<{ success: boolean }>('DELETE', '/firm'),
-} satisfies FirmSource & Record<string, unknown>;
+export const teamApi = {
+  get: () => request<{ team: MyTeam | null }>('GET', '/team'),
+  start: (name: string): TeamReply => request('POST', '/team', { name }),
+  invitation: (token: string) => request<{ team: string; owner: string }>('GET', `/public/join/${encodeURIComponent(token)}`),
+  join: (token: string): TeamReply => request('POST', '/team/join', { token }),
+  month: (month: string) => request<TeamPage>('GET', `/team/month?month=${month}`),
+  update: (change: object) => request<{ team: MyTeam }>('PUT', '/team', change),
+  invite: (email?: string) => request<{ id: string; path: string; emailed: boolean }>('POST', '/team/invites', { email }),
+  cancelInvite: (id: string) => request<{ success: boolean }>('DELETE', `/team/invites/${encodeURIComponent(id)}`),
+  remove: (email: string) => request<{ success: boolean }>('DELETE', `/team/members/${encodeURIComponent(email)}`),
+  leave: () => request<{ success: boolean }>('POST', '/team/leave'),
+  close: () => request<{ success: boolean }>('DELETE', '/team'),
+} satisfies TeamSource & Record<string, unknown>;

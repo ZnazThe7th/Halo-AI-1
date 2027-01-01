@@ -26,9 +26,9 @@ export const resetEmail = (code: string) => ({
 const button = (link: string, text: string) => `<p><a href="${escape(link)}" style="display:inline-block;background:#ea580c;color:#000;padding:12px 24px;font-weight:bold;text-decoration:none">${text}</a></p>
 <p style="font-size:14px;color:#52525b">Or open this link: ${escape(link)}</p>`;
 
-export const inviteEmail = (v: { owner: string; firm: string; link: string }) => ({
-  subject: `${v.owner} invited you to ${v.firm} on Halo`.replace(/[\r\n]/g, ' '),
-  html: layout(`<p>${escape(v.owner)} invited you to join ${escape(v.firm)} on Halo, where you clock your tasks and expenses for the firm.</p>
+export const inviteEmail = (v: { owner: string; team: string; link: string }) => ({
+  subject: `${v.owner} invited you to ${v.team} on Halo`.replace(/[\r\n]/g, ' '),
+  html: layout(`<p>${escape(v.owner)} invited you to join ${escape(v.team)} on Halo, where you clock your tasks and expenses for the team.</p>
 <p>You'll see exactly what is shared before you join. Anything you mark Personal stays private.</p>${button(v.link, 'See the invitation')}
 <p style="font-size:14px;color:#52525b">The link works once, for 7 days. If you weren't expecting this, you can ignore it.</p>`),
 });

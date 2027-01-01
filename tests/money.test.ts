@@ -65,11 +65,11 @@ test('finished tasks count as earnings on their day, and a running one does not 
   expect(r).toMatchObject({ gross: 675, month: 575, today: 575, taskCount: 2, completedCount: 1, tax: 101.25, net: 573.75 });
 });
 
-test('the firm and personal sides add up to everything', () => {
+test('the business and personal sides add up to everything', () => {
   const expenses = [{ id: 'a', name: '', amount: 40, date: '2026-12-10', category: 'Supplies' }, { id: 'b', name: '', amount: 30, date: '2026-12-10', category: 'Supplies', personal: true }] as any[];
   const all = { appointments: [appt({})], bonusEntries: [{ id: 'b', description: 'Tip', amount: 20, date: '2026-12-10' }], expenses, timeEntries: tasks };
-  const total = (side: 'Everything' | 'Firm' | 'Personal') => { const r = earnings({ business, ...onSide(side, all), today: '2026-12-10' }); return [r.gross, r.expenses, r.writeOffs]; };
-  expect(total('Firm')).toEqual([595, 40, 40]);
+  const total = (side: 'Everything' | 'Business' | 'Personal') => { const r = earnings({ business, ...onSide(side, all), today: '2026-12-10' }); return [r.gross, r.expenses, r.writeOffs]; };
+  expect(total('Business')).toEqual([595, 40, 40]);
   expect(total('Personal')).toEqual([100, 30, 0]); // A personal expense is not a tax write-off
   expect(total('Everything')).toEqual([695, 70, 40]);
 });

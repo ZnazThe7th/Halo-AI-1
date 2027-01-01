@@ -124,7 +124,7 @@ test.concurrent('rates and rounding are set in Settings', async ({ expect }) => 
   await clock(page).getByText('$45 so far').waitFor(); // The first 6 minutes
 });
 
-test.concurrent('My Business keeps the firm and personal sides apart', async ({ expect }) => {
+test.concurrent('My Business keeps the business and personal sides apart', async ({ expect }) => {
   const me = await owner({
     timeEntries: [done('a', '09:00', '09:50'), done('b', '08:00', '08:10', { personal: true })],
     expenses: [{ id: 'x', name: 'Stamps', amount: 40, category: 'Supplies', date: '2027-01-05' }],
@@ -133,8 +133,8 @@ test.concurrent('My Business keeps the firm and personal sides apart', async ({ 
   await goTo(page, 'My Business');
   const gross = page.getByText('Gross Revenue', { exact: true }).locator('../..');
   await gross.getByText('$600.00').waitFor();
-  await page.getByRole('button', { name: 'Stamps is the firm\'s. Make it personal' }).click();
-  await page.getByRole('group', { name: 'Whose money' }).getByRole('button', { name: 'Firm' }).click();
+  await page.getByRole('button', { name: 'Stamps is the business\'s. Make it personal' }).click();
+  await page.getByRole('group', { name: 'Whose money' }).getByRole('button', { name: 'Business' }).click();
   await gross.getByText('$500.00').waitFor();
   expect(await page.getByText('Stamps').count()).toBe(0);
   await page.getByRole('group', { name: 'Whose money' }).getByRole('button', { name: 'Personal' }).click();

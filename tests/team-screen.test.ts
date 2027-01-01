@@ -1,4 +1,4 @@
-/** A shared firm in real browsers, from starting it to seeing the month. */
+/** A shared team in real browsers, from starting it to seeing the month. */
 import type { Page } from 'playwright-core';
 import { afterAll, beforeAll, test } from 'vitest';
 import { goTo, startSite, type Site } from './support/browser';
@@ -13,15 +13,15 @@ const EMAIL = { id: 'email', name: 'Email', rate: 600 };
 const at = (time: string) => new Date(`2027-01-05T${time}:00`).toISOString();
 const done = (id: string, start: string, finish: string, o: object = {}) => ({ id, taskTypeId: 'email', task: 'Email', rate: 600, date: '2027-01-05', startedAt: at(start), finishedAt: at(finish), ...o });
 const person = (ownerName: string, over: object = {}, profile: object = {}) => site.newOwner({ ...over }, { ownerName, timezone, ...profile });
-const call = (cookie: string, method: string, path: string, body?: unknown) => site.halo.call(method, `/api/firm${path}`, { cookie, body });
-/** A firm owned by Olive, with these people in it. Each has worked from 9:00 for this many minutes. */
-const firm = async (...people: [string, number][]) => {
+const call = (cookie: string, method: string, path: string, body?: unknown) => site.halo.call(method, `/api/team${path}`, { cookie, body });
+/** A team owned by Olive, with these people in it. Each has worked from 9:00 for this many minutes. */
+const team = async (...people: [string, number][]) => {
   const owner = await person('Olive', {}, { taskTypes: [EMAIL] });
-  const id = (await call(owner.cookie, 'POST', '', { name: 'Smith & Co' })).body.firm.id as string;
+  const id = (await call(owner.cookie, 'POST', '', { name: 'Smith & Co' })).body.team.id as string;
   const all = [];
   for (const [name, minutes] of people) {
     const finish = `${String(9 + Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
-    const who = await person(name, { timeEntries: minutes ? [done(`${name}-1`, '09:00', finish, { firm: id, client: `${name}'s case` })] : [] });
+    const who = await person(name, { timeEntries: minutes ? [done(`${name}-1`, '09:00', finish, { team: id, client: `${name}'s case` })] : [] });
     const { body } = await call(owner.cookie, 'POST', '/invites', {});
     await call(who.cookie, 'POST', '/join', { token: body.path.slice(6) });
     all.push(who);
@@ -32,13 +32,13 @@ const open = async (address: string, o: object = {}) => { const page = await sit
 const clock = (page: Page) => page.getByRole('region', { name: 'Task clock' });
 const total = (page: Page, name: string) => page.locator('dl > div', { has: page.getByText(name, { exact: true }) }).locator('dd');
 
-test.concurrent('an owner starts a firm, and someone joins from the link with a new account', async ({ expect }) => {
+test.concurrent('an owner starts a team, and someone joins from the link with a new account', async ({ expect }) => {
   const owner = await person('Olive', {}, { taskTypes: [EMAIL] });
   const desk = await open(owner.email);
   await goTo(desk, 'Settings');
-  await desk.getByRole('button', { name: 'Start a firm' }).click();
-  await desk.getByRole('dialog').getByLabel("Firm's name").fill('Smith & Co');
-  await desk.getByRole('dialog').getByRole('button', { name: 'Start firm' }).click();
+  await desk.getByRole('button', { name: 'Start a team' }).click();
+  await desk.getByRole('dialog').getByLabel("Team's name").fill('Smith & Co');
+  await desk.getByRole('dialog').getByRole('button', { name: 'Start team' }).click();
   await desk.getByRole('heading', { name: 'Smith & Co' }).waitFor();
   await desk.getByRole('button', { name: 'Invite someone' }).click();
   await desk.getByRole('dialog').getByRole('button', { name: 'Get a link' }).click();
@@ -66,12 +66,12 @@ test.concurrent('an owner starts a firm, and someone joins from the link with a 
 
   await desk.keyboard.press('Escape');
   await desk.reload();
-  await goTo(desk, 'Firm');
+  await goTo(desk, 'Team');
   await desk.getByRole('button', { name: /^Sam Lee/ }).waitFor();
 }, 60_000);
 
-test.concurrent("a member clocks the firm's tasks at the firm's rate, and their own stay theirs", async ({ expect }) => {
-  const { owner, id, people: [sam] } = await firm(['Sam', 0]);
+test.concurrent("a member clocks the team's tasks at the team's rate, and their own stay theirs", async ({ expect }) => {
+  const { owner, id, people: [sam] } = await team(['Sam', 0]);
   const phone = await open(sam.email, { phone: true });
   await clock(phone).getByRole('button', { name: 'Start task' }).click();
   const sheet = phone.getByRole('dialog');
@@ -79,10 +79,10 @@ test.concurrent("a member clocks the firm's tasks at the firm's rate, and their 
   expect(await sheet.getByRole('radio', { name: 'New task' }).count()).toBe(0);
   await sheet.getByRole('button', { name: 'Personal' }).click();
   await sheet.getByLabel('Task name').waitFor(); // Their own list, which is empty
-  await sheet.getByRole('button', { name: 'Firm' }).click();
+  await sheet.getByRole('button', { name: 'Team' }).click();
   await sheet.getByRole('button', { name: 'Start', exact: true }).click();
-  await clock(phone).getByText('$600/hour, Firm').waitFor();
-  await expect.poll(async () => (await site.saved(sam.cookie)).timeEntries).toMatchObject([{ task: 'Email', rate: 600, firm: id }]);
+  await clock(phone).getByText('$600/hour, Team').waitFor();
+  await expect.poll(async () => (await site.saved(sam.cookie)).timeEntries).toMatchObject([{ task: 'Email', rate: 600, team: id }]);
   expect((await site.saved(sam.cookie)).businessProfile.taskTypes ?? []).toEqual([]);
 
   // The rate can't be edited. The times can.
@@ -95,7 +95,7 @@ test.concurrent("a member clocks the firm's tasks at the firm's rate, and their 
   await sheet.getByRole('button', { name: 'Save' }).click();
   await expect.poll(async () => (await call(owner.cookie, 'GET', '/month?month=2027-01')).body.totals.earned).toBe(500);
 
-  // Making it personal takes it away from the firm.
+  // Making it personal takes it away from the team.
   await clock(phone).getByRole('button', { name: /^Email/ }).click();
   await sheet.getByRole('button', { name: 'Personal' }).click();
   await sheet.getByRole('button', { name: 'Save' }).click();
@@ -103,7 +103,7 @@ test.concurrent("a member clocks the firm's tasks at the firm's rate, and their 
 }, 60_000);
 
 test.concurrent('work from before joining stays private until it is shared on purpose', async ({ expect }) => {
-  const { owner, people: [sam] } = await firm(['Sam', 0]);
+  const { owner, people: [sam] } = await team(['Sam', 0]);
   const now = await site.saved(sam.cookie);
   await site.halo.call('POST', '/api/save', { cookie: sam.cookie, body: { ...now, timeEntries: [done('old', '08:00', '09:00', { taskTypeId: 'own', task: 'Email', rate: 5 })], expenses: [{ id: 'e', name: 'Parking', amount: 12, category: 'Other', date: '2027-01-05' }] } });
   const page = await open(sam.email);
@@ -112,18 +112,18 @@ test.concurrent('work from before joining stays private until it is shared on pu
   await row.click();
   const sheet = page.getByRole('dialog');
   expect(await sheet.getByRole('button', { name: 'Not shared' }).getAttribute('aria-pressed')).toBe('true');
-  await sheet.getByRole('button', { name: 'Firm', exact: true }).click();
+  await sheet.getByRole('button', { name: 'Team', exact: true }).click();
   await sheet.getByText('1 h, $600').waitFor();
   await sheet.getByRole('button', { name: 'Save' }).click();
   await goTo(page, 'My Business');
-  await page.getByLabel('Who Parking is for').selectOption('Firm');
+  await page.getByLabel('Who Parking is for').selectOption('Team');
   await expect.poll(async () => (await call(owner.cookie, 'GET', '/month?month=2027-01')).body.totals).toEqual({ minutes: 60, earned: 600, spent: 12 });
 }, 60_000);
 
 test.concurrent('the owner sees each person, and a member sees only totals', async ({ expect }) => {
-  const { owner, people: [sam] } = await firm(['Sam', 50], ['Ann', 60], ['Bo', 10]);
+  const { owner, people: [sam] } = await team(['Sam', 50], ['Ann', 60], ['Bo', 10]);
   const desk = await open(owner.email);
-  await goTo(desk, 'Firm');
+  await goTo(desk, 'Team');
   await desk.getByText('Only you see this part').waitFor();
   await expect.poll(() => total(desk, 'Brought in').textContent()).toBe('$1,200');
   expect(await total(desk, 'Hours').textContent()).toBe('2 h');
@@ -145,24 +145,24 @@ test.concurrent('the owner sees each person, and a member sees only totals', asy
 }, 60_000);
 
 test.concurrent("the owner changes a rate and removes someone, and past work keeps its price", async ({ expect }) => {
-  const { owner } = await firm(['Sam', 60]);
+  const { owner } = await team(['Sam', 60]);
   const page = await open(owner.email);
-  await goTo(page, 'Firm');
+  await goTo(page, 'Team');
   await page.getByRole('button', { name: 'Edit Email' }).click();
   await page.getByRole('dialog').getByLabel('Hourly rate').fill('900');
   await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
   await page.getByText('$900 an hour').waitFor();
   expect(await total(page, 'Brought in').textContent()).toBe('$600');
   await page.getByRole('button', { name: /^Sam/ }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Remove from firm' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Remove from team' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Yes, remove' }).click();
   await page.getByRole('button', { name: /^Sam.*Left/ }).waitFor();
   expect(await total(page, 'Brought in').textContent()).toBe('$600');
-  expect((await call(owner.cookie, 'GET', '')).body.firm.people).toBe(1);
+  expect((await call(owner.cookie, 'GET', '')).body.team.people).toBe(1);
 }, 60_000);
 
-test.concurrent('resetting earnings keeps firm work, and leaving keeps your entries', async ({ expect }) => {
-  const { owner, people: [sam] } = await firm(['Sam', 60]);
+test.concurrent('resetting earnings keeps team work, and leaving keeps your entries', async ({ expect }) => {
+  const { owner, people: [sam] } = await team(['Sam', 60]);
   const page = await open(sam.email);
   page.on('dialog', (d) => void d.accept());
   await goTo(page, 'My Business');
@@ -170,11 +170,11 @@ test.concurrent('resetting earnings keeps firm work, and leaving keeps your entr
   await page.getByText('Earnings reset').waitFor();
   await page.waitForTimeout(1500);
   expect((await site.saved(sam.cookie)).timeEntries).toHaveLength(1);
-  await goTo(page, 'Firm');
-  await page.getByRole('button', { name: 'Leave firm' }).click();
+  await goTo(page, 'Team');
+  await page.getByRole('button', { name: 'Leave team' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Yes, leave' }).click();
   await page.getByText('You left Smith & Co').waitFor();
-  expect(await page.getByRole('navigation').getByRole('button', { name: 'Firm', exact: true }).count()).toBe(0);
+  expect(await page.getByRole('navigation').getByRole('button', { name: 'Team', exact: true }).count()).toBe(0);
   expect((await site.saved(sam.cookie)).timeEntries).toHaveLength(1);
   expect((await call(owner.cookie, 'GET', '/month?month=2027-01')).body.totals.earned).toBe(600);
 }, 60_000);
@@ -186,20 +186,20 @@ test.concurrent('a used invitation says so', async () => {
   await page.getByRole('button', { name: 'Try demo' }).waitFor();
 });
 
-test.concurrent('the demo shows a firm that counts what you clock, without saving anything', async ({ expect }) => {
+test.concurrent('the demo shows a team that counts what you clock, without saving anything', async ({ expect }) => {
   const page = await site.open('/', { at: NOW });
   await page.getByRole('button', { name: 'Try demo' }).click();
-  await goTo(page, 'Firm');
+  await goTo(page, 'Team');
   await page.getByText('Only you see this part').waitFor();
   await expect.poll(() => total(page, 'Brought in').textContent()).toMatch(/^\$\d/);
   const before = await total(page, 'Brought in').textContent();
   await goTo(page, 'Today');
   await clock(page).getByRole('button', { name: 'Start task' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Firm', exact: true }).click(); // Their last task was personal
+  await page.getByRole('dialog').getByRole('button', { name: 'Team', exact: true }).click(); // Their last task was personal
   await page.getByRole('dialog').getByRole('button', { name: 'Start', exact: true }).click();
   await page.clock.fastForward('01:00:00');
   await clock(page).getByRole('button', { name: /^Finish/ }).click();
-  await goTo(page, 'Firm');
+  await goTo(page, 'Team');
   await expect.poll(async () => { const t = await total(page, 'Brought in').textContent(); return /^\$\d/.test(t ?? '') && t !== before; }).toBe(true);
   await page.getByRole('button', { name: 'Invite someone' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Get a link' }).click();

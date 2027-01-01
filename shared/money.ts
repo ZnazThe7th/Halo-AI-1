@@ -16,11 +16,11 @@ export function appointmentPrice(appt: Appointment, services: Service[]): number
   return service.price * (appt.numberOfPeople || appt.clientIds?.length || appt.clientNames?.length || 1);
 }
 
-export const SIDES = ['Everything', 'Firm', 'Personal'] as const;
+export const SIDES = ['Everything', 'Business', 'Personal'] as const;
 export type Side = (typeof SIDES)[number];
 type Money = Pick<EarningsInput, 'appointments' | 'bonusEntries' | 'expenses' | 'timeEntries'>;
 
-/** One side's money. Appointments, bonuses and anything not marked belong to the firm. */
+/** One side's money. Appointments, bonuses and anything not marked belong to the business. */
 export function onSide(side: Side, m: Money): Money {
   if (side === 'Everything') return m;
   const personal = side === 'Personal';

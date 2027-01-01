@@ -1,25 +1,25 @@
-/** A firm shared by several people: what is shared, what it is worth and who may see it. */
+/** A team shared by several people: what is shared, what it is worth and who may see it. */
 import type { Expense, TaskType, TimeEntry } from '../types.js';
 import type { AccountData } from './merge.js';
 import { isRunning, minutesWorked, taskPay } from './tasks.js';
 
-/** The firm's tasks and rates from one moment until the next list. Older lists are kept, so past work keeps its price. */
+/** The team's tasks and rates from one moment until the next list. Older lists are kept, so past work keeps its price. */
 export interface RateList { from: string; tasks: TaskType[]; roundUp: boolean }
 export const MAX_PEOPLE = 25;
 /** With fewer, taking your own amount off the total gives away someone else's. */
-export const TEAM_NEEDS = 3;
+export const TOTALS_NEED = 3;
 
-/** The firm as the signed-in person knows it. Says nothing about colleagues. */
-export interface MyFirm { id: string; name: string; role: 'owner' | 'member'; owner: string; people: number; rates: RateList[] }
+/** The team as the signed-in person knows it. Says nothing about colleagues. */
+export interface MyTeam { id: string; name: string; role: 'owner' | 'member'; owner: string; people: number; rates: RateList[] }
 
 export interface SharedTask { id: string; task: string; client?: string; date: string; startedAt: string; finishedAt: string; minutes: number; amount: number }
 export interface SharedExpense { id: string; name: string; category: string; date: string; amount: number }
 export interface SharedWork { tasks: SharedTask[]; expenses: SharedExpense[] }
-export interface FirmPerson { email: string; name: string; active: boolean; owner: boolean; work: SharedWork }
+export interface TeamPerson { email: string; name: string; active: boolean; owner: boolean; work: SharedWork }
 
 export interface Totals { minutes: number; earned: number; spent: number }
 export interface PersonMonth extends Totals, SharedWork { email: string; name: string; active: boolean; owner: boolean }
-export interface FirmMonth { month: string; totals: Totals; people: PersonMonth[] }
+export interface TeamMonth { month: string; totals: Totals; people: PersonMonth[] }
 
 const sum = (amounts: number[]) => Math.round(amounts.reduce((t, n) => t + n, 0) * 100) / 100;
 
@@ -34,8 +34,8 @@ export function addRates(rates: RateList[], { tasks, roundUp }: Omit<RateList, '
   return [...rates, { from: now.toISOString(), tasks, roundUp }];
 }
 
-/** The entry as the firm counts it: the name, rate and rounding from when it started. Null if the firm never had the task. */
-export function atFirmRate(entry: TimeEntry, rates: RateList[]): TimeEntry | null {
+/** The entry as the team counts it: the name, rate and rounding from when it started. Null if the team never had the task. */
+export function atTeamRate(entry: TimeEntry, rates: RateList[]): TimeEntry | null {
   const started = new Date(entry.startedAt).getTime();
   const at = Math.max(0, rates.filter((r) => new Date(r.from).getTime() <= started).length - 1);
   const has = (r: RateList) => r.tasks.some((t) => t.id === entry.taskTypeId);
@@ -46,11 +46,11 @@ export function atFirmRate(entry: TimeEntry, rates: RateList[]): TimeEntry | nul
   return { ...entry, task: type.name, rate: type.rate, roundUp: list.roundUp || undefined };
 }
 
-/** Keeps a person's own screens in step with the firm. Returns the same list when nothing differs. */
-export function priceOwn(entries: TimeEntry[], firm: Pick<MyFirm, 'id' | 'rates'>): TimeEntry[] {
+/** Keeps a person's own screens in step with the team. Returns the same list when nothing differs. */
+export function priceOwn(entries: TimeEntry[], team: Pick<MyTeam, 'id' | 'rates'>): TimeEntry[] {
   let changed = false;
   const priced = entries.map((e) => {
-    const p = e.firm === firm.id && !e.personal ? atFirmRate(e, firm.rates) : null;
+    const p = e.team === team.id && !e.personal ? atTeamRate(e, team.rates) : null;
     if (!p || (p.rate === e.rate && p.task === e.task && !p.roundUp === !e.roundUp)) return e;
     changed = true;
     return p;
@@ -64,13 +64,13 @@ const isText = (x: unknown): x is string => typeof x === 'string';
 const isDay = (x: unknown): x is string => isText(x) && /^\d{4}-\d{2}-\d{2}$/.test(x);
 const short = (x: unknown) => (isText(x) && x.trim() ? x.trim().slice(0, 120) : undefined);
 
-/** Everything one person shares with the firm. Accounts hold whatever a device sent, so nothing in them is trusted. */
-export function sharedWork({ timeEntries, expenses }: Pick<AccountData, 'timeEntries' | 'expenses'>, firmId: string, rates: RateList[]): SharedWork {
-  const marked = <T extends { id: string; date: string; firm?: string; personal?: boolean }>(list: T[]) =>
-    (Array.isArray(list) ? list : []).filter((x) => x && typeof x === 'object' && x.firm === firmId && !x.personal && isText(x.id) && isDay(x.date));
+/** Everything one person shares with the team. Accounts hold whatever a device sent, so nothing in them is trusted. */
+export function sharedWork({ timeEntries, expenses }: Pick<AccountData, 'timeEntries' | 'expenses'>, teamId: string, rates: RateList[]): SharedWork {
+  const marked = <T extends { id: string; date: string; team?: string; personal?: boolean }>(list: T[]) =>
+    (Array.isArray(list) ? list : []).filter((x) => x && typeof x === 'object' && x.team === teamId && !x.personal && isText(x.id) && isDay(x.date));
   return {
     tasks: marked(timeEntries).flatMap((e): SharedTask[] => {
-      const counted = isText(e.startedAt) && isText(e.finishedAt) && !isRunning(e) ? atFirmRate(e, rates) : null;
+      const counted = isText(e.startedAt) && isText(e.finishedAt) && !isRunning(e) ? atTeamRate(e, rates) : null;
       const amount = counted ? taskPay(counted) : NaN;
       if (!counted || !Number.isFinite(amount)) return [];
       return [{ id: e.id, task: counted.task, client: short(e.client), date: e.date, startedAt: e.startedAt, finishedAt: e.finishedAt!, minutes: minutesWorked(counted), amount }];
@@ -89,7 +89,7 @@ export function withKept(kept: SharedWork | null, live: SharedWork): SharedWork 
 // ---- Totals ----
 
 /** For the owner only. */
-export function firmMonth(people: FirmPerson[], month: string): FirmMonth {
+export function teamMonth(people: TeamPerson[], month: string): TeamMonth {
   const within = <T extends { date: string }>(list: T[]) => list.filter((x) => x.date.startsWith(`${month}-`)).sort((a, b) => b.date.localeCompare(a.date));
   const rows = people.map(({ work, ...p }): PersonMonth => {
     const [tasks, expenses] = [within(work.tasks), within(work.expenses)];
@@ -99,13 +99,13 @@ export function firmMonth(people: FirmPerson[], month: string): FirmMonth {
   return { month, people: rows, totals: { minutes: sum(rows.map((p) => p.minutes)), earned: sum(rows.map((p) => p.earned)), spent: sum(rows.map((p) => p.spent)) } };
 }
 
-/** What everyone else in the firm may see, or null while too few people have earned something. */
-export const teamTotals = (m: FirmMonth): Totals | null => (m.people.filter((p) => p.earned > 0).length >= TEAM_NEEDS ? m.totals : null);
+/** What everyone else in the team may see, or null while too few people have earned something. */
+export const sharedTotals = (m: TeamMonth): Totals | null => (m.people.filter((p) => p.earned > 0).length >= TOTALS_NEED ? m.totals : null);
 
 // ---- One entry ----
 
-export type Whose = 'Firm' | 'Not shared' | 'Personal';
-/** In a firm, anything without its mark is Not shared, such as work from before joining. */
-export const whose = (x: Pick<Expense, 'personal' | 'firm'>, firmId?: string): Whose => (x.personal ? 'Personal' : firmId && x.firm !== firmId ? 'Not shared' : 'Firm');
+export type Whose = 'Business' | 'Team' | 'Not shared' | 'Personal';
+/** In a team, anything without its mark is Not shared, such as work from before joining. */
+export const whose = (x: Pick<Expense, 'personal' | 'team'>, teamId?: string): Whose => (x.personal ? 'Personal' : !teamId ? 'Business' : x.team === teamId ? 'Team' : 'Not shared');
 /** What to store for a choice. */
-export const markFor = (side: Whose, firmId?: string): Pick<Expense, 'personal' | 'firm'> => ({ personal: side === 'Personal' || undefined, firm: side === 'Firm' ? firmId : undefined });
+export const markFor = (side: Whose, teamId?: string): Pick<Expense, 'personal' | 'team'> => ({ personal: side === 'Personal' || undefined, team: side === 'Team' ? teamId : undefined });

@@ -6,7 +6,7 @@ export enum ViewState {
   CALENDAR = 'CALENDAR',
   SETTINGS = 'SETTINGS',
   MY_BUSINESS = 'MY_BUSINESS',
-  FIRM = 'FIRM', // The shared firm's month
+  TEAM = 'TEAM', // The shared team's month
   BOOKING_PUBLIC = 'BOOKING_PUBLIC', // The client-facing view
   RATING_PAGE = 'RATING_PAGE' // Public rating page
 }
@@ -62,8 +62,8 @@ export interface TimeEntry {
   task: string;
   rate: number;
   client?: string; // A client or case, as typed
-  personal?: boolean; // Missing means it is the firm's
-  firm?: string; // The shared firm it was clocked for. Only marked entries are ever shared.
+  personal?: boolean; // Missing means it is the business's
+  team?: string; // The shared team it was clocked for. Only marked entries are ever shared.
   roundUp?: boolean;
   date: string; // YYYY-MM-DD where the person was when it started
   startedAt: string; // ISO timestamp
@@ -86,8 +86,8 @@ export interface Expense {
   amount: number;
   date: string;
   category: 'Supplies' | 'Rent' | 'Marketing' | 'Other';
-  personal?: boolean; // Missing means it is the firm's
-  firm?: string; // The shared firm it was for
+  personal?: boolean; // Missing means it is the business's
+  team?: string; // The shared team it was for
 }
 
 export interface BonusEntry {

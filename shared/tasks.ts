@@ -21,13 +21,13 @@ export const taskPay = (e: TimeEntry, now?: Date): number => Math.round((e.rate 
 /** A device with a slow clock must not finish a task before it started. */
 export const finishTask = (e: TimeEntry, now: Date): TimeEntry => ({ ...e, finishedAt: new Date(Math.max(now.getTime(), time(e.startedAt))).toISOString() });
 
-export interface NewTask { type: TaskType; client?: string; personal?: boolean; roundUp?: boolean; /** The shared firm it is for */ firm?: string }
+export interface NewTask { type: TaskType; client?: string; personal?: boolean; roundUp?: boolean; /** The shared team it is for */ team?: string }
 
 /** Only one task runs at a time, so this finishes any other. */
-export function startTask(entries: TimeEntry[], { type, client, personal, roundUp, firm }: NewTask, now: Date): TimeEntry[] {
+export function startTask(entries: TimeEntry[], { type, client, personal, roundUp, team }: NewTask, now: Date): TimeEntry[] {
   const started: TimeEntry = {
     id: crypto.randomUUID(), taskTypeId: type.id, task: type.name, rate: type.rate, client: client?.trim() || undefined,
-    personal: personal || undefined, firm, roundUp: roundUp || undefined, date: toLocalDateStr(now), startedAt: now.toISOString(),
+    personal: personal || undefined, team, roundUp: roundUp || undefined, date: toLocalDateStr(now), startedAt: now.toISOString(),
   };
   return [...entries.map((e) => (isRunning(e) ? finishTask(e, now) : e)), started];
 }

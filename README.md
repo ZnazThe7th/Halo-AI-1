@@ -42,6 +42,8 @@ The migration closes the database to the old version, so do these in order:
 
 The task clock needs one more step: run `backend/migrations/002_task_clock.sql` before deploying a version that has it. It only adds an empty list, so the version already running is not affected.
 
+The shared team needs `backend/migrations/003_shared_team.sql` in the same way. It only adds three empty tables.
+
 ## Where things are
 
 | Folder | What it does |

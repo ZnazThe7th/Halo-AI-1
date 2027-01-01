@@ -1,7 +1,7 @@
 /** Example data for people trying Halo without an account. */
 import { toLocalDateStr } from '../constants';
 import type { AccountData } from '../shared/merge';
-import { DEMO_FIRM } from './demoFirm';
+import { DEMO_TEAM } from './demoTeam';
 import { AppointmentStatus, type Appointment, type BonusEntry, type BusinessProfile, type Client, type Expense, type TimeEntry } from '../types';
 
 export function demoAccount(): AccountData {
@@ -72,10 +72,10 @@ export function demoAccount(): AccountData {
   ];
 
   const demoExpenses: Expense[] = [
-    { id: 'exp-1', name: 'Sheet Music Bundle', amount: 45, date: twoDaysAgoStr, category: 'Supplies', firm: DEMO_FIRM.id },
-    { id: 'exp-2', name: 'Piano Tuning', amount: 120, date: yesterdayStr, category: 'Other', firm: DEMO_FIRM.id },
-    { id: 'exp-3', name: 'Studio Rent', amount: 800, date: todayStr, category: 'Rent', firm: DEMO_FIRM.id },
-    { id: 'exp-4', name: 'Facebook Ads', amount: 50, date: todayStr, category: 'Marketing', firm: DEMO_FIRM.id },
+    { id: 'exp-1', name: 'Sheet Music Bundle', amount: 45, date: twoDaysAgoStr, category: 'Supplies', team: DEMO_TEAM.id },
+    { id: 'exp-2', name: 'Piano Tuning', amount: 120, date: yesterdayStr, category: 'Other', team: DEMO_TEAM.id },
+    { id: 'exp-3', name: 'Studio Rent', amount: 800, date: todayStr, category: 'Rent', team: DEMO_TEAM.id },
+    { id: 'exp-4', name: 'Facebook Ads', amount: 50, date: todayStr, category: 'Marketing', team: DEMO_TEAM.id },
   ];
 
   const demoBonusEntries: BonusEntry[] = [
@@ -87,7 +87,7 @@ export function demoAccount(): AccountData {
     return { date, startedAt: from.toISOString(), finishedAt: new Date(from.getTime() + minutes * 60_000).toISOString() };
   };
   const demoTasks: TimeEntry[] = [
-    { id: 'work-1', taskTypeId: 'task-1', task: 'Lesson planning', rate: 60, client: 'Emily Park', firm: DEMO_FIRM.id, ...worked(twoDaysAgoStr, '08:00', 50) },
+    { id: 'work-1', taskTypeId: 'task-1', task: 'Lesson planning', rate: 60, client: 'Emily Park', team: DEMO_TEAM.id, ...worked(twoDaysAgoStr, '08:00', 50) },
     { id: 'work-2', taskTypeId: 'task-2', task: 'Email', rate: 45, personal: true, ...worked(yesterdayStr, '08:30', 20) },
   ];
 

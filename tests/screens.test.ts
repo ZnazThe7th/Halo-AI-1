@@ -3,6 +3,7 @@ import { AxeBuilder } from '@axe-core/playwright';
 import type { Page } from 'playwright-core';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { goTo, startSite, type Site } from './support/browser';
+import { busyTeam } from './support/team';
 
 const NOW = new Date('2027-01-05T10:20:00'); // A Tuesday morning
 const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -151,6 +152,58 @@ for (const phone of [true, false]) {
       await page.keyboard.press('Escape');
       await page.locator('#task-rates').getByRole('button', { name: 'Edit Email' }).click();
       await check(page, 'edit a rate');
+    }, 60_000);
+
+    test.concurrent(`the owner's team on a ${where}, ${themePreference}`, async () => {
+      const { owner } = await busyTeam(site, { themePreference });
+      const page = await site.open('/', { phone, at: NOW });
+      await site.signIn(page, owner.email);
+      await goTo(page, 'Settings');
+      await page.locator('#team').getByText('You own this team').waitFor();
+      await check(page, 'team in settings', '#team', '#team');
+      if (phone) { await goTo(page, 'Business'); await page.getByRole('button', { name: /^Featherstonehaugh/ }).click(); } else await goTo(page, 'Team');
+      await page.getByText('Waiting to join').waitFor();
+      await check(page, 'the month');
+      const dialog = page.getByRole('dialog');
+      await page.getByRole('button', { name: /^Bartholomew/ }).click();
+      await dialog.getByText('Smith case').waitFor();
+      await check(page, 'a person');
+      await dialog.getByRole('button', { name: 'Remove from team' }).click();
+      await dialog.getByRole('button', { name: 'Yes, remove' }).waitFor();
+      await check(page, 'remove a person');
+      await dialog.getByRole('button', { name: 'Cancel' }).click();
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: 'Invite someone' }).click();
+      await dialog.getByRole('button', { name: 'Send email' }).click();
+      await dialog.getByRole('alert').waitFor();
+      await check(page, 'invite');
+      await dialog.getByRole('button', { name: 'Get a link' }).click();
+      await dialog.getByLabel('Invitation link').waitFor();
+      await check(page, 'the link');
+      await dialog.getByRole('button', { name: 'Done' }).click();
+      await page.getByRole('button', { name: 'Close team' }).click();
+      await check(page, 'close the team');
+    }, 60_000);
+
+    test.concurrent(`a member's team on a ${where}, ${themePreference}`, async () => {
+      const { people, invitation } = await busyTeam(site, { themePreference });
+      const page = await site.open('/', { phone, at: NOW });
+      await site.signIn(page, people[1].email);
+      const clock = page.getByRole('region', { name: 'Task clock' });
+      await clock.getByRole('button', { name: 'Start task' }).click();
+      await page.getByRole('dialog').getByRole('radio', { name: /^Reading/ }).waitFor({ state: 'attached' });
+      await check(page, "start one of the team's tasks");
+      await page.keyboard.press('Escape');
+      await clock.getByRole('button', { name: /^Reading/ }).click();
+      await page.getByRole('dialog').getByText('set by Featherstonehaugh').waitFor();
+      await check(page, "edit one of the team's tasks");
+      await page.keyboard.press('Escape');
+      if (phone) { await goTo(page, 'Business'); await page.getByRole('button', { name: /^Featherstonehaugh/ }).click(); } else await goTo(page, 'Team');
+      await page.getByText('3 people').waitFor();
+      await check(page, 'totals');
+      const guest = await site.open(invitation, { phone, at: NOW });
+      await guest.getByRole('button', { name: 'Sign in or create an account' }).waitFor();
+      await check(guest, 'the invitation');
     }, 60_000);
   }
 }

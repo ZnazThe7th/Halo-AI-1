@@ -1,37 +1,37 @@
-/** The firm's month. Everyone sees what it came to. Only the owner sees who did what. */
+/** The team's month. Everyone sees what it came to. Only the owner sees who did what. */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { formatMoney, formatTime, shortDate, toLocalDateStr } from '../constants';
-import type { FirmInvite, FirmPage, FirmSource } from '../services/apiService';
-import { currentRates, type MyFirm, type PersonMonth } from '../shared/firm';
+import type { TeamInvite, TeamPage, TeamSource } from '../services/apiService';
+import { currentRates, type MyTeam, type PersonMonth } from '../shared/team';
 import { durationText } from '../shared/tasks';
 import type { TaskType } from '../types';
 import Dialog from './Dialog';
-import { NameFirm } from './FirmSettings';
+import { NameTeam } from './TeamSettings';
 import { TaskTypeForm } from './TaskForms';
 
 const monthName = (month: string) => new Date(`${month}-15T12:00:00`).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
 const move = (month: string, by: number) => { const d = new Date(`${month}-15T12:00:00`); d.setMonth(d.getMonth() + by); return toLocalDateStr(d).slice(0, 7); };
 const clockTime = (iso: string) => { const d = new Date(iso); return formatTime(`${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`); };
 
-interface FirmViewProps {
-  firm: MyFirm;
-  source: FirmSource;
-  onFirm: (firm: MyFirm) => void;
+interface TeamViewProps {
+  team: MyTeam;
+  source: TeamSource;
+  onTeam: (team: MyTeam) => void;
   /** After leaving or closing it. */
   onGone: (text: string) => void;
 }
 
-const FirmView: React.FC<FirmViewProps> = ({ firm, source, onFirm, onGone }) => {
+const TeamView: React.FC<TeamViewProps> = ({ team, source, onTeam, onGone }) => {
   const thisMonth = toLocalDateStr().slice(0, 7);
   const [month, setMonth] = useState(thisMonth);
-  const [page, setPage] = useState<FirmPage | null>(null);
+  const [page, setPage] = useState<TeamPage | null>(null);
   const [problem, setProblem] = useState('');
   const [open, setOpen] = useState<'invite' | 'rename' | 'end' | 'new task' | { person: string } | { task: TaskType } | null>(null);
   const [failed, setFailed] = useState('');
   const asked = useRef(0);
-  const owner = firm.role === 'owner';
-  const list = currentRates(firm.rates);
+  const owner = team.role === 'owner';
+  const list = currentRates(team.rates);
 
   const load = useCallback(async () => {
     const mine = ++asked.current;
@@ -52,12 +52,12 @@ const FirmView: React.FC<FirmViewProps> = ({ firm, source, onFirm, onGone }) => 
   const totals = shown?.totals;
   const person = open && typeof open === 'object' && 'person' in open ? shown?.people?.find((p) => p.email === open.person) : undefined;
   const close = () => { setFailed(''); setOpen(null); };
-  /** Saves the firm's list. Resolves to what went wrong, if anything. */
-  const change = async (next: Parameters<FirmSource['update']>[0]) => {
+  /** Saves the team's list. Resolves to what went wrong, if anything. */
+  const change = async (next: Parameters<TeamSource['update']>[0]) => {
     const { data, error } = await source.update(next);
     setFailed(error ?? '');
     if (error || !data) return error;
-    onFirm(data.firm);
+    onTeam(data.team);
     setOpen(null);
   };
   const saveTasks = (tasks: TaskType[], roundUp = list.roundUp) => void change({ tasks, roundUp });
@@ -65,8 +65,8 @@ const FirmView: React.FC<FirmViewProps> = ({ firm, source, onFirm, onGone }) => 
   return (
     <div className="max-w-3xl mx-auto text-ink">
       <header className="mb-6">
-        <h1 className="title break-words">{firm.name}</h1>
-        <p className="text-dim break-words">{owner ? 'You own this firm' : `Owned by ${firm.owner}`}, {firm.people === 1 ? '1 person' : `${firm.people} people`}</p>
+        <h1 className="title break-words">{team.name}</h1>
+        <p className="text-dim break-words">{owner ? 'You own this team' : `Owned by ${team.owner}`}, {team.people === 1 ? '1 person' : `${team.people} people`}</p>
       </header>
 
       <div className="flex items-center justify-between gap-2 mb-3">
@@ -89,12 +89,12 @@ const FirmView: React.FC<FirmViewProps> = ({ firm, source, onFirm, onGone }) => 
         </dl>
       )}
       {totals === null && <div className="group-list"><p className="text-dim px-4 py-5">Totals appear once three people have earned something this month. With fewer, the total would give away what someone else earned.</p></div>}
-      <p className="note mt-3 px-1">Counts finished tasks and expenses marked Firm. Appointments and bonuses aren't included.</p>
+      <p className="note mt-3 px-1">Counts finished tasks and expenses marked Team. Appointments and bonuses aren't included.</p>
 
       {owner && (
-        <section aria-labelledby="firm-people" className="mt-10">
+        <section aria-labelledby="team-people" className="mt-10">
           <div className="flex items-end justify-between gap-4 mb-3">
-            <div className="min-w-0"><h2 id="firm-people" className="heading">People</h2><p className="note">Only you see this part</p></div>
+            <div className="min-w-0"><h2 id="team-people" className="heading">People</h2><p className="note">Only you see this part</p></div>
             <button type="button" onClick={() => setOpen('invite')} className="btn btn-small shrink-0"><Plus className="w-5 h-5" />Invite someone</button>
           </div>
           <ul className="group-list">
@@ -120,9 +120,9 @@ const FirmView: React.FC<FirmViewProps> = ({ firm, source, onFirm, onGone }) => 
         </section>
       )}
 
-      <section aria-labelledby="firm-tasks" className="mt-10">
+      <section aria-labelledby="team-tasks" className="mt-10">
         <div className="flex items-center justify-between gap-4 mb-3">
-          <div className="min-w-0"><h2 id="firm-tasks" className="heading">Tasks and rates</h2><p className="note">{owner ? 'The same for everyone in the firm' : `Set by ${firm.owner}`}</p></div>
+          <div className="min-w-0"><h2 id="team-tasks" className="heading">Tasks and rates</h2><p className="note">{owner ? 'The same for everyone in the team' : `Set by ${team.owner}`}</p></div>
           {owner && <button type="button" onClick={() => setOpen('new task')} className="btn btn-quiet btn-small shrink-0"><Plus className="w-5 h-5" />Add task</button>}
         </div>
         <div className="group-list">
@@ -132,11 +132,11 @@ const FirmView: React.FC<FirmViewProps> = ({ firm, source, onFirm, onGone }) => 
               {owner && <button type="button" aria-label={`Edit ${t.name}`} onClick={() => setOpen({ task: t })} className="btn btn-quiet btn-small">Edit</button>}
             </div>
           ))}
-          {!list.tasks.length && <p className="text-dim px-4 py-5">{owner ? 'Add the tasks your firm is paid by the hour for. Nobody can clock firm work until you do.' : `${firm.owner} hasn't added any tasks yet.`}</p>}
+          {!list.tasks.length && <p className="text-dim px-4 py-5">{owner ? 'Add the tasks your team is paid by the hour for. Nobody can clock work for the team until you do.' : `${team.owner} hasn't added any tasks yet.`}</p>}
           {owner ? (
             <label className="flex items-center justify-between gap-4 min-h-[64px] px-4 py-3 cursor-pointer">
-              <span className="min-w-0"><span id="firm-round" className="block font-semibold">Round up to 6 minutes</span><span id="firm-round-note" className="note block">50 minutes counts as 54. For tasks started from now on.</span></span>
-              <input type="checkbox" role="switch" aria-labelledby="firm-round" aria-describedby="firm-round-note" className="switch" checked={list.roundUp} onChange={(e) => saveTasks(list.tasks, e.target.checked)} />
+              <span className="min-w-0"><span id="team-round" className="block font-semibold">Round up to 6 minutes</span><span id="team-round-note" className="note block">50 minutes counts as 54. For tasks started from now on.</span></span>
+              <input type="checkbox" role="switch" aria-labelledby="team-round" aria-describedby="team-round-note" className="switch" checked={list.roundUp} onChange={(e) => saveTasks(list.tasks, e.target.checked)} />
             </label>
           ) : list.roundUp && <p className="note px-4 py-3">Time is rounded up to 6-minute steps.</p>}
         </div>
@@ -144,21 +144,21 @@ const FirmView: React.FC<FirmViewProps> = ({ firm, source, onFirm, onGone }) => 
       </section>
 
       <div className="flex flex-wrap gap-3 mt-10">
-        {owner && <button type="button" onClick={() => setOpen('rename')} className="btn btn-quiet btn-small">Rename firm</button>}
-        <button type="button" onClick={() => setOpen('end')} className="btn btn-danger btn-small">{owner ? 'Close firm' : 'Leave firm'}</button>
+        {owner && <button type="button" onClick={() => setOpen('rename')} className="btn btn-quiet btn-small">Rename team</button>}
+        <button type="button" onClick={() => setOpen('end')} className="btn btn-danger btn-small">{owner ? 'Close team' : 'Leave team'}</button>
       </div>
 
-      {open === 'invite' && <Invite firm={firm} source={source} onClose={() => { close(); void load(); }} />}
-      {open === 'rename' && <NameFirm title="Rename firm" action="Save" name={firm.name} onSave={(name) => change({ name })} onClose={close} />}
+      {open === 'invite' && <Invite team={team} source={source} onClose={() => { close(); void load(); }} />}
+      {open === 'rename' && <NameTeam title="Rename team" action="Save" name={team.name} onSave={(name) => change({ name })} onClose={close} />}
       {open === 'end' && (
         <Confirm
-          title={owner ? `Close ${firm.name}?` : `Leave ${firm.name}?`} action={owner ? 'Yes, close' : 'Yes, leave'} onClose={close}
+          title={owner ? `Close ${team.name}?` : `Leave ${team.name}?`} action={owner ? 'Yes, close' : 'Yes, leave'} onClose={close}
           text={owner
             ? "Sharing ends for everyone, and this page and its records are deleted. Everybody keeps their own entries. This can't be undone."
-            : `${firm.name} keeps the work you've finished for it. Your entries stay in your account. A task that is still running won't count, so finish it first.`}
+            : `${team.name} keeps the work you've finished for it. Your entries stay in your account. A task that is still running won't count, so finish it first.`}
           run={async () => {
             const { error } = await (owner ? source.close() : source.leave());
-            if (!error) onGone(`${owner ? 'You closed' : 'You left'} ${firm.name}. Your entries are still in your account.`);
+            if (!error) onGone(`${owner ? 'You closed' : 'You left'} ${team.name}. Your entries are still in your account.`);
             return error;
           }}
         />
@@ -170,7 +170,7 @@ const FirmView: React.FC<FirmViewProps> = ({ firm, source, onFirm, onGone }) => 
           onRemove={(id) => saveTasks(list.tasks.filter((x) => x.id !== id))}
         />
       )}
-      {person && <Person person={person} firm={firm} month={month} source={source} onClose={close} onRemoved={() => { close(); void load(); onFirm({ ...firm, people: firm.people - 1 }); }} />}
+      {person && <Person person={person} team={team} month={month} source={source} onClose={close} onRemoved={() => { close(); void load(); onTeam({ ...team, people: team.people - 1 }); }} />}
     </div>
   );
 };
@@ -192,7 +192,7 @@ const Confirm: React.FC<ConfirmProps> = ({ title, text, action, run, onClose }) 
   );
 };
 
-const Waiting: React.FC<{ invite: FirmInvite; source: FirmSource; onDone: () => void }> = ({ invite, source, onDone }) => {
+const Waiting: React.FC<{ invite: TeamInvite; source: TeamSource; onDone: () => void }> = ({ invite, source, onDone }) => {
   const [error, setError] = useState('');
   const name = invite.email ?? 'Invitation link';
   const cancel = async () => { const r = await source.cancelInvite(invite.id); setError(r.error ?? ''); if (!r.error) onDone(); };
@@ -204,7 +204,7 @@ const Waiting: React.FC<{ invite: FirmInvite; source: FirmSource; onDone: () => 
   );
 };
 
-const Invite: React.FC<{ firm: MyFirm; source: FirmSource; onClose: () => void }> = ({ firm, source, onClose }) => {
+const Invite: React.FC<{ team: MyTeam; source: TeamSource; onClose: () => void }> = ({ team, source, onClose }) => {
   const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -235,7 +235,7 @@ const Invite: React.FC<{ firm: MyFirm; source: FirmSource; onClose: () => void }
   return (
     <Dialog title="Invite someone" onClose={onClose} keepOpen>
       <form onSubmit={send} noValidate className="space-y-5">
-        <p className="text-dim break-words">They use their own Halo account and see what is shared before they join {firm.name}.</p>
+        <p className="text-dim break-words">They use their own Halo account and see what is shared before they join {team.name}.</p>
         <div>
           <label htmlFor="invite-email" className="label">Their email</label>
           <input id="invite-email" type="email" inputMode="email" autoComplete="off" className="input" value={email} onChange={(e) => { setError(''); setEmail(e.target.value); }} />
@@ -250,13 +250,13 @@ const Invite: React.FC<{ firm: MyFirm; source: FirmSource; onClose: () => void }
   );
 };
 
-const Person: React.FC<{ person: PersonMonth; firm: MyFirm; month: string; source: FirmSource; onClose: () => void; onRemoved: () => void }> = ({ person: p, firm, month, source, onClose, onRemoved }) => {
+const Person: React.FC<{ person: PersonMonth; team: MyTeam; month: string; source: TeamSource; onClose: () => void; onRemoved: () => void }> = ({ person: p, team, month, source, onClose, onRemoved }) => {
   const [removing, setRemoving] = useState(false);
   if (removing) {
     return (
       <Confirm
         title={`Remove ${p.name}?`} action="Yes, remove" onClose={() => setRemoving(false)}
-        text={`They stop clocking for ${firm.name}. It keeps the work they've finished, and they keep their own account.`}
+        text={`They stop clocking for ${team.name}. It keeps the work they've finished, and they keep their own account.`}
         run={async () => { const { error } = await source.remove(p.email); if (!error) onRemoved(); return error; }}
       />
     );
@@ -274,7 +274,7 @@ const Person: React.FC<{ person: PersonMonth; firm: MyFirm; month: string; sourc
             <p className="font-semibold shrink-0">{formatMoney(t.amount)}</p>
           </li>
         ))}
-        {!p.tasks.length && <li className="text-dim px-4 py-4">No firm tasks this month.</li>}
+        {!p.tasks.length && <li className="text-dim px-4 py-4">No team tasks this month.</li>}
       </ul>
       {p.expenses.length > 0 && (
         <>
@@ -290,9 +290,9 @@ const Person: React.FC<{ person: PersonMonth; firm: MyFirm; month: string; sourc
         </>
       )}
       {!p.owner && <p className="note mb-5">{p.active ? `Only ${p.name} can change these entries.` : `${p.name} has left. This is their work as it was then.`}</p>}
-      {p.active && !p.owner && <button type="button" onClick={() => setRemoving(true)} className="btn btn-danger w-full">Remove from firm</button>}
+      {p.active && !p.owner && <button type="button" onClick={() => setRemoving(true)} className="btn btn-danger w-full">Remove from team</button>}
     </Dialog>
   );
 };
 
-export default FirmView;
+export default TeamView;

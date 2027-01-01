@@ -35,7 +35,7 @@ test('starting a task finishes the one that was running and copies the terms', (
   expect(taskPay(list[1], at('11:00'))).toBe(300);
 });
 
-test('a firm task without a client stores neither mark', () => {
+test('a business task without a client stores neither mark', () => {
   const [e] = startTask([], { type: { id: 'a', name: 'A', rate: 1 }, client: ' ' }, at('10:00'));
   expect(Object.keys(JSON.parse(JSON.stringify(e))).sort()).toEqual(['date', 'id', 'rate', 'startedAt', 'task', 'taskTypeId']);
 });

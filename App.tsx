@@ -8,7 +8,7 @@ import CalendarView from './components/CalendarView';
 import SettingsView from './components/SettingsView';
 import ClientList from './components/ClientList';
 import MyBusinessView from './components/MyBusinessView';
-import FirmView from './components/FirmView';
+import TeamView from './components/TeamView';
 import Invitation from './components/Invitation';
 import LoginView from './components/LoginView';
 import OnboardingTutorial from './components/OnboardingTutorial';
@@ -19,19 +19,19 @@ import Notice, { type NoticeContent } from './components/Notice';
 import { PWAInstallPrompt, OfflineIndicator } from './components/PWAInstallPrompt';
 import { useAuth } from './services/authContext';
 import { useAccount } from './services/useAccount';
-import { useFirm } from './services/useFirm';
+import { useTeam } from './services/useTeam';
 import { useApplyLook, useLook } from './services/useLook';
 import { demoAccount } from './services/demoData';
-import { DEMO_FIRM, demoFirm } from './services/demoFirm';
+import { DEMO_TEAM, demoTeam } from './services/demoTeam';
 import { onlineBooking } from './services/onlineBooking';
-import { createBookingLink, firmApi, makeCopy, requestRating, restoreDailyCopy } from './services/apiService';
-import { currentRates, priceOwn, type MyFirm } from './shared/firm';
+import { createBookingLink, teamApi, makeCopy, requestRating, restoreDailyCopy } from './services/apiService';
+import { currentRates, priceOwn, type MyTeam } from './shared/team';
 import { addBooking, publicBusiness } from './shared/booking';
 import { DEFAULT_LOOK, paletteFor } from './shared/look';
 import { appointmentPrice, earnings } from './shared/money';
 import { durationText, finishTask, isRunning, minutesWorked, startTask, taskPay, timesOf, type NewTask } from './shared/tasks';
 import { appointmentsOn, availableSlots, openDays } from './shared/scheduling';
-import { LayoutDashboard, Users, Calendar as CalendarIcon, Settings, Briefcase, Sparkles, Globe, LogOut, BookOpen, Building2 } from 'lucide-react';
+import { LayoutDashboard, Users, Calendar as CalendarIcon, Settings, Briefcase, Sparkles, Globe, LogOut, BookOpen, Handshake } from 'lucide-react';
 import { toLocalDateStr } from './constants';
 
 /** `short` is for the phone's bar, where five labels share one row. */
@@ -43,9 +43,9 @@ const SCREENS = [
   { view: ViewState.SETTINGS, name: 'Settings', icon: Settings },
 ];
 
-/** The firm has its own place in the computer's menu. On a phone it opens from Business, so the bar keeps its size. */
-const FIRM_SCREEN = { view: ViewState.FIRM, name: 'Firm', icon: Building2 };
-/** An invitation to a firm opens the owner's app at /join/:token. */
+/** The team has its own place in the computer's menu. On a phone it opens from Business, so the bar keeps its size. */
+const TEAM_SCREEN = { view: ViewState.TEAM, name: 'Team', icon: Handshake };
+/** An invitation to a team opens the owner's app at /join/:token. */
 const invitedBy = () => window.location.pathname.match(/^\/join\/([^/]+)/)?.[1] ?? null;
 
 const App: React.FC = () => {
@@ -76,20 +76,20 @@ const App: React.FC = () => {
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [invitation, setInvitation] = useState(invitedBy);
 
-  // The shared firm
-  const own = useFirm(email, (name) => setNotice({ text: `You're no longer in ${name}. Your entries are still in your account.` }));
-  const firm = isDemoMode ? DEMO_FIRM : own.firm;
-  // The firm's rates count, so a person's own screens show the same amounts
-  useEffect(() => { if (firm) setTimeEntries((prev) => priceOwn(prev, firm)); }, [firm, timeEntries, setTimeEntries]);
+  // The shared team
+  const own = useTeam(email, (name) => setNotice({ text: `You're no longer in ${name}. Your entries are still in your account.` }));
+  const team = isDemoMode ? DEMO_TEAM : own.team;
+  // The team's rates count, so a person's own screens show the same amounts
+  useEffect(() => { if (team) setTimeEntries((prev) => priceOwn(prev, team)); }, [team, timeEntries, setTimeEntries]);
   const savedFirst = useMemo(() => ({
-    ...firmApi,
-    month: async (month: string) => { await sync.current?.flush(); return firmApi.month(month); },
-    leave: async () => { await sync.current?.flush(); return firmApi.leave(); },
+    ...teamApi,
+    month: async (month: string) => { await sync.current?.flush(); return teamApi.month(month); },
+    leave: async () => { await sync.current?.flush(); return teamApi.leave(); },
   }), [sync]);
-  const firmSource = useMemo(() => (isDemoMode ? demoFirm({ timeEntries, expenses }) : savedFirst), [isDemoMode, isDemoMode && timeEntries, isDemoMode && expenses, savedFirst]);
-  const openFirm = () => { navigateTo(ViewState.FIRM); window.scrollTo(0, 0); };
+  const teamSource = useMemo(() => (isDemoMode ? demoTeam({ timeEntries, expenses }) : savedFirst), [isDemoMode, isDemoMode && timeEntries, isDemoMode && expenses, savedFirst]);
+  const openTeam = () => { navigateTo(ViewState.TEAM); window.scrollTo(0, 0); };
   const closeInvitation = () => { setInvitation(null); window.history.replaceState(null, '', '/'); };
-  const joined = (next: MyFirm, text?: string) => { own.adopt(next); openFirm(); if (text) setNotice({ text }); };
+  const joined = (next: MyTeam, text?: string) => { own.adopt(next); openTeam(); if (text) setNotice({ text }); };
 
   // The session ended on the server. Unsaved work stays on this device and is sent after signing in again.
   useEffect(() => {
@@ -271,10 +271,10 @@ const App: React.FC = () => {
   const handleSaveTask = (entry: TimeEntry) => setTimeEntries(prev => prev.map(e => e.id === entry.id ? entry : e));
   const taskActions = {
     start: (task: NewTask) => {
-      const forFirm = firm && task.firm === firm.id;
+      const forTeam = team && task.team === team.id;
       const known = businessProfile.taskTypes ?? [];
-      if (!forFirm && !known.some(t => t.id === task.type.id)) setBusinessProfile({ ...businessProfile, taskTypes: [...known, task.type] });
-      setTimeEntries(startTask(timeEntries, { ...task, roundUp: forFirm ? currentRates(firm.rates).roundUp : businessProfile.roundUpTasks }, new Date()));
+      if (!forTeam && !known.some(t => t.id === task.type.id)) setBusinessProfile({ ...businessProfile, taskTypes: [...known, task.type] });
+      setTimeEntries(startTask(timeEntries, { ...task, roundUp: forTeam ? currentRates(team.rates).roundUp : businessProfile.roundUpTasks }, new Date()));
     },
     finish: (entry: TimeEntry) => handleSaveTask(finishTask(entry, new Date())),
     save: handleSaveTask,
@@ -305,8 +305,8 @@ const App: React.FC = () => {
   };
 
   const handleResetEarnings = async () => {
-    const shared = (x: { firm?: string; personal?: boolean }) => !!firm && x.firm === firm.id && !x.personal;
-    if (!confirm(`Reset all earnings? This removes every completed appointment, finished task, expense and bonus.${firm ? ` Work shared with ${firm.name} stays.` : ''}`)) return;
+    const shared = (x: { team?: string; personal?: boolean }) => !!team && x.team === team.id && !x.personal;
+    if (!confirm(`Reset all earnings? This removes every completed appointment, finished task, expense and bonus.${team ? ` Work shared with ${team.name} stays.` : ''}`)) return;
 
     const kept = !!await sync.current?.flush() && !(await makeCopy()).error;
     const completed = appointments.filter(a => a.status === AppointmentStatus.COMPLETED);
@@ -443,13 +443,13 @@ const App: React.FC = () => {
 
   // Simple Router Switch for Authenticated Views
   const renderContent = () => {
-    switch (currentView === ViewState.FIRM && !firm ? ViewState.MY_BUSINESS : currentView) {
-      case ViewState.FIRM:
-        return <FirmView
-          key={firm!.id}
-          firm={firm!}
-          source={firmSource}
-          onFirm={own.adopt}
+    switch (currentView === ViewState.TEAM && !team ? ViewState.MY_BUSINESS : currentView) {
+      case ViewState.TEAM:
+        return <TeamView
+          key={team!.id}
+          team={team!}
+          source={teamSource}
+          onTeam={own.adopt}
           onGone={(text) => { own.adopt(null); setNotice({ text }); navigateTo(ViewState.MY_BUSINESS); }}
         />;
 
@@ -472,10 +472,10 @@ const App: React.FC = () => {
           onChangeLook={ownLook.change}
           lookSaveFailed={ownLook.saveFailed}
           onRestoreCopy={handleRestoreCopy}
-          firm={firm}
+          team={team}
           saveFirst={async () => sync.current?.flush()}
-          onFirmStarted={(f) => joined(f)}
-          onOpenFirm={openFirm}
+          onTeamStarted={(f) => joined(f)}
+          onOpenTeam={openTeam}
         />;
 
       case ViewState.MY_BUSINESS:
@@ -486,8 +486,8 @@ const App: React.FC = () => {
             bonusEntries={bonusEntries}
             timeEntries={timeEntries}
             clients={clients}
-            firm={firm ?? undefined}
-            onOpenFirm={openFirm}
+            team={team ?? undefined}
+            onOpenTeam={openTeam}
             onSaveTask={handleSaveTask}
             onRemoveTask={taskActions.remove}
             onAddExpense={handleAddExpense}
@@ -536,7 +536,7 @@ const App: React.FC = () => {
             timeEntries={timeEntries}
             clients={clients}
             tasks={taskActions}
-            firm={firm ?? undefined}
+            team={team ?? undefined}
             ratings={ratings}
             onUpdateAppointment={handleUpdateAppointment}
             onAddAppointment={handleAddAppointment}
@@ -565,7 +565,7 @@ const App: React.FC = () => {
           {logo}<span className="text-xl font-bold tracking-[-0.014em]">Halo</span>
         </button>
         <nav aria-label="Main" className="space-y-0.5">
-          {(firm ? [...SCREENS.slice(0, 4), FIRM_SCREEN, ...SCREENS.slice(4)] : SCREENS).map(({ view, name, icon: Icon }) => {
+          {(team ? [...SCREENS.slice(0, 4), TEAM_SCREEN, ...SCREENS.slice(4)] : SCREENS).map(({ view, name, icon: Icon }) => {
             const on = currentView === view;
             return (
               <button key={view} onClick={() => openScreen(view)} aria-current={on ? 'page' : undefined} className={`row-press w-full flex items-center gap-3 min-h-[46px] px-3.5 rounded-xl text-[0.9375rem] font-medium ${on ? 'bg-quiet text-ink' : 'text-dim'}`}>
@@ -602,7 +602,7 @@ const App: React.FC = () => {
 
       <nav aria-label="Main" className="glass lg:hidden fixed bottom-0 inset-x-0 z-40 flex px-1 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))]">
         {SCREENS.map(({ view, name, short, icon: Icon }) => {
-          const on = currentView === view || (currentView === ViewState.FIRM && view === ViewState.MY_BUSINESS);
+          const on = currentView === view || (currentView === ViewState.TEAM && view === ViewState.MY_BUSINESS);
           return (
             <button key={view} onClick={() => openScreen(view)} aria-current={on ? 'page' : undefined} className={`flex-1 min-w-0 min-h-[50px] flex flex-col items-center justify-center gap-1 text-xs font-medium select-none transition-opacity active:opacity-60 ${on ? 'text-accent' : 'text-dim'}`}>
               <Icon className="w-[22px] h-[22px]" />{short ?? name}

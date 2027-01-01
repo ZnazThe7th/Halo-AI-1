@@ -14,18 +14,18 @@ const report = (o: object = {}) => financialReport({
   ...o,
 }).split('\n');
 
-test('the report lists finished work, tasks, bonuses and expenses by date, marked firm or personal', () => {
+test('the report lists finished work, tasks, bonuses and expenses by date, marked business or personal', () => {
   const lines = report();
-  expect(lines.slice(lines.indexOf('Type,Date,Description,Category/Service,Firm or personal,Amount') + 1)).toEqual([
+  expect(lines.slice(lines.indexOf('Type,Date,Description,Category/Service,Business or personal,Amount') + 1)).toEqual([
     'Expense,2027-01-01,Strings,Supplies,Personal,-12.50',
-    'Income,2027-01-02,Client: Jane Doe,Piano Lesson,Firm,75.00',
-    'Task,2027-01-03,"Email, Smith, v. ""Jones"", 50 min at $600/hour",Task,Firm,500.00',
-    'Bonus,2027-01-04,Tip,Bonus Income,Firm,20.00',
+    'Income,2027-01-02,Client: Jane Doe,Piano Lesson,Business,75.00',
+    'Task,2027-01-03,"Email, Smith, v. ""Jones"", 50 min at $600/hour",Task,Business,500.00',
+    'Bonus,2027-01-04,Tip,Bonus Income,Business,20.00',
   ]);
   expect(lines).toContain('Gross Revenue,,,,,595.00');
 });
 
 test('names typed by customers cannot run as spreadsheet formulas', () => {
   const lines = report({ appointments: [], timeEntries: [], expenses: [], bonusEntries: [{ id: 'b', description: '=HYPERLINK("http://x")', amount: 1, date: '2027-01-04' }] });
-  expect(lines.at(-1)).toBe(`Bonus,2027-01-04,"'=HYPERLINK(""http://x"")",Bonus Income,Firm,1.00`);
+  expect(lines.at(-1)).toBe(`Bonus,2027-01-04,"'=HYPERLINK(""http://x"")",Bonus Income,Business,1.00`);
 });
