@@ -193,5 +193,10 @@ test('a date the AI looked up itself does not settle which person was meant, but
   const chen = { who: 'Sarah Chen', date: '2027-01-06', time: '11:00' };
   expect(await guess('cancel sarah', chen)).toBe(0);
   expect(await guess('Sarah wants to come on Monday at 10 instead', chen)).toBe(0);
+  // The AI can also give the new time as the one it has now
+  const move = async (input: object) => (await talk([{ tool_calls: [call('moveAppointment', input)] }, { tool_calls: [call('moveAppointment', { who: 'Sarah Chen', toDate: '2027-01-11', toTime: '10:00' })] }, { content: 'ok' }], { world: twoSarahs }).chat.send('Sarah wants to come on Monday at 10 instead')).cards.length;
+  expect(await move({ who: 'Sarah Chen', date: '2027-01-11', time: '10:00', toDate: '2027-01-11', toTime: '10:00' })).toBe(0);
+  expect(await move({ who: 'Sarah Chen', time: '10:00', toDate: '2027-01-11' })).toBe(0);
+  expect(await move({ who: 'Sarah', date: '2027-01-06', toDate: '2027-01-11', toTime: '10:00' })).toBe(0);
   for (const said of ['cancel sarah tomorrow', 'cancel sarah on Wed', "cancel Wednesday's lesson with sarah", 'cancel sarah on the 6th', 'cancel sarah at 11', 'cancel sarah 1/6']) expect([said, await guess(said, chen)]).toEqual([said, 1]);
 });

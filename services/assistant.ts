@@ -66,10 +66,14 @@ export class Conversation {
     // What the person typed of this name. "Sarah" can be two people where the AI filled in "Sarah Chen"
     const typed = new Set(said.toLowerCase().match(/[\p{L}\p{N}]+/gu));
     const heard = name.split(/\s+/).filter((word) => typed.has(word)).join(' ');
-    const tries = [...(heard && heard !== name ? [{ ...onlySaid(input as object, typed, this.world()), who: heard }] : []), input];
+    const { date, time, ...rest } = (input ?? {}) as Record<string, unknown>;
+    const tries = [...(heard ? [{ ...rest, ...onlySaid({ date, time }, typed, this.world()), who: heard }, { ...rest, who: heard }] : []), input];
     let result: Result = { problem: '' };
+    let clear = false; // The person's own words fit one person
     for (const attempt of tries) {
+      if (clear && attempt !== input) continue;
       result = runAction(action, attempt, this.world());
+      clear ||= 'card' in result;
       if ('between' in result && result.between) {
         for (const one of result.between) unsure.set(one.toLowerCase(), result.problem);
         return { problem: result.problem };
@@ -120,7 +124,7 @@ export class Conversation {
 
 /** Leaves out a day or time the person didn't mention, because the AI can look one up and then seem sure. */
 function onlySaid(input: { date?: unknown; time?: unknown }, typed: Set<string>, { now, zone }: World): object {
-  const { date, time, ...rest } = input;
+  const { date, time } = input;
   const today = zonedNow(now, zone).date;
   const day = typeof date === 'string' ? new Date(`${date}T12:00:00Z`) : null;
   const weekday = day && !Number.isNaN(day.getTime()) ? day.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' }).toLowerCase() : '';
@@ -131,7 +135,7 @@ function onlySaid(input: { date?: unknown; time?: unknown }, typed: Set<string>,
   if (weekday && date === addDays(today, -1)) days.push('yesterday');
   const hour = typeof time === 'string' ? Number(time.slice(0, 2)) : NaN;
   const hours = [hour, hour % 12 || 12].flatMap((h) => ['', 'am', 'pm'].map((end) => h + end));
-  return { ...rest, ...(days.some((d) => typed.has(d)) ? { date } : {}), ...(hours.some((h) => typed.has(h)) ? { time } : {}) };
+  return { ...(days.some((d) => typed.has(d)) ? { date } : {}), ...(hours.some((h) => typed.has(h)) ? { time } : {}) };
 }
 
 function readInput(text: string): unknown {

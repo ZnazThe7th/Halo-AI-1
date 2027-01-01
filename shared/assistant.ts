@@ -267,8 +267,11 @@ function startTask(input: Input, w: World): Result {
   const typed = text(input.task) || ask('Which task? Ask the person.');
   const personal = input.personal === true;
   const types = tasksFor(personal, w);
-  const match = choose(typed, types.map((t) => t.name));
   const rate = typeof input.rate === 'number' && Number.isFinite(input.rate) && input.rate >= 0 ? input.rate : null;
+  // "Phone calls" is the saved task Calls, unless it comes with its own rate
+  const inside = (name: string) => name.toLowerCase().split(/\s+/).every((word) => typed.toLowerCase().split(/\s+/).some((w) => w.startsWith(word)));
+  const longer = rate === null ? types.filter((t) => inside(t.name)) : [];
+  const match = choose(typed, types.map((t) => t.name)) ?? (longer.length === 1 ? longer[0].name : null);
   let type = types.find((t) => t.name === match);
   const isNew = !type;
   if (!type) {
