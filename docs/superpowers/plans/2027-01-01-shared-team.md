@@ -19,7 +19,7 @@
   - `GET /api/team`, `POST /api/team`, `PUT /api/team`, `DELETE /api/team`, `GET /api/team/month?month=`, `POST /api/team/invites`, `DELETE /api/team/invites/:id`, `POST /api/team/join`, `POST /api/team/leave`, `DELETE /api/team/members/:email`, `GET /api/public/join/:token`
 - [x] **4. Clocking for the team** `services/useTeam.ts`, `TaskClock`, `TaskForms`, `MyBusinessView`, `App`: the team's tasks at fixed rates, and Team, Personal or Not shared on older entries.
 - [x] **5. Team page, invitation and demo** `components/TeamView.tsx`, `components/Invitation.tsx`, `components/TeamSettings.tsx`, `services/demoTeam.ts`, `tests/team-screen.test.ts`, `tests/screens.test.ts`
-- [ ] **6. Check** full tests, types, build, screenshots, commit, push. Then ask before the live database change.
+- [x] **6. Check** full tests, types, build, screenshots, commit, push. Then ask before the live database change.
 
 ## Review focus
 
