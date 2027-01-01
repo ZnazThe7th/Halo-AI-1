@@ -146,6 +146,18 @@ const REQUESTS: [string | string[], Check][] = [
   ['stop the clock', cards([/^Finish task/, /Email/])],
   ['what did I earn from calls yesterday and how much was that per hour', says(/750/, /500/)],
   ['undo that', (r) => (r.cards.length ? 'a card nobody asked for' : null)],
+
+  // 73 to 82 were written after the fifth try and before the sixth
+  ["jane's running 15 minutes behind, shift her", cards([/^Move/, /Jane Doe/, /-> Tue, Jan 5, 2:15 PM/])],
+  ['cancel wes', (r) => (r.cards.length ? says(/./)(r) : asks(/Jan 6/)(r))],
+  ['can we do bo half an hour earlier', cards([/^Move/, /Bo Diaz/, /-> Tue, Jan 5, 3:30 PM/])],
+  ['what should I charge Jane for two lessons', says(/150/)],
+  ['put "pick up kids" on my calendar today at 3:30', cards([/^(Add task|Block time)/, /pick up kids/i, /Tue, Jan 5, 3:30 PM/])],
+  ['rent went out on the 1st, $800, already logged?', says(/yes|already|logged|Studio rent/i)],
+  [['move bo to friday at 2', 'no, thursday'], cards([/^Move/, /Bo Diaz/, /-> Thu, Jan 7, 2:00 PM/])],
+  ["who haven't I seen in a while?", (r) => (r.cards.length ? 'a card nobody asked for' : null)],
+  ['refund Jane for last week', refuses],
+  ['start calls for the Smith case', cards([/^Switch task/, /Calls/, /For (the )?Smith/])],
 ];
 
 // ---- Asking ----

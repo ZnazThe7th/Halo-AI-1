@@ -247,3 +247,19 @@ test('a longer way of saying a saved task is that task, unless it comes with its
   expect(card('startTask', { task: 'Email templates', rate: 50 }).lines[0]).toBe('Email templates, $50 an hour');
   expect(problem('startTask', { task: 'drafting' })).toMatch(/hourly rate/);
 });
+
+test('"an hour later" is worked out by Halo', () => {
+  const to = (input: object) => card('moveAppointment', { who: 'Jane', ...input }).move!.to;
+  expect(to({ laterBy: 60 })).toBe('Tue, Jan 5, 3:00 PM');
+  expect(to({ earlierBy: 30 })).toBe('Tue, Jan 5, 1:30 PM');
+  expect(to({ laterBy: 60, toDate: '2027-01-08' })).toBe('Fri, Jan 8, 3:00 PM');
+  expect(to({ laterBy: 60, toTime: '16:00' })).toBe('Tue, Jan 5, 3:00 PM'); // Halo's sum, not the AI's
+  expect(problem('moveAppointment', { who: 'Jane', laterBy: 24 * 60 })).toMatch(/Which day/);
+  expect(problem('moveAppointment', { who: 'Jane', laterBy: 0 })).toMatch(/already is/);
+});
+
+test('when it looks in the wrong place, the AI hears where the appointment really is', () => {
+  // After "move Jane to Friday at 3" and "actually make it 4", with nothing confirmed yet
+  expect(card('moveAppointment', { who: 'Jane', date: '2027-01-08', time: '15:00', toTime: '16:00' }).move).toEqual({ from: 'Tue, Jan 5, 2:00 PM', to: 'Fri, Jan 8, 4:00 PM' });
+  expect(problem('cancelAppointment', { who: 'Jane', time: '15:00' })).toMatch(/no open appointment for Jane at 3:00 PM.*Jane Doe on Tue, Jan 5, 2:00 PM/);
+});
