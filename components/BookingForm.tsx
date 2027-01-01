@@ -2,7 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { formatMoney, formatTime, longDate, shortDate } from '../constants';
 import type { BookingRequest, Person, PublicBusiness, PublicService } from '../shared/booking';
+import { customerEvent } from '../shared/calendar';
 import { addDays, DAYS_SHOWN, MAX_DAYS_AHEAD, toMinutes, toTime } from '../shared/scheduling';
+import AddToCalendar from './AddToCalendar';
 
 type Result<T> = Promise<{ data?: T; error?: string }>;
 
@@ -12,7 +14,9 @@ export interface BookingSource {
   /** The days with times left, in the two weeks starting at `from`. */
   getOpenDays(serviceId: string, from: string): Result<string[]>;
   getSlots(serviceId: string, date: string): Result<string[]>;
-  book(request: BookingRequest): Result<unknown>;
+  book(request: BookingRequest): Result<{ id: string }>;
+  /** Where the booked visit can be opened as a calendar file. */
+  file?(id: string): string;
 }
 
 interface BookingFormProps {
@@ -61,6 +65,7 @@ const BookingForm: React.FC<BookingFormProps> = ({ source, onExit }) => {
   const [people, setPeople] = useState<Person[]>([NOBODY]);
   const [error, setError] = useState('');
   const [isBooking, setIsBooking] = useState(false);
+  const [bookedId, setBookedId] = useState('');
   const title = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
@@ -125,7 +130,7 @@ const BookingForm: React.FC<BookingFormProps> = ({ source, onExit }) => {
     setIsBooking(true);
     setError('');
     const r = await source.book({ serviceId: service!.id, date, time, people });
-    if (!r.error) { setIsBooking(false); return setStep('booked'); }
+    if (!r.error) { setIsBooking(false); setBookedId(r.data?.id ?? ''); return setStep('booked'); }
     // Someone else may have taken the time, so go back and show what is left.
     const left = await source.getSlots(service!.id, date);
     setIsBooking(false);
@@ -198,7 +203,13 @@ const BookingForm: React.FC<BookingFormProps> = ({ source, onExit }) => {
         </h1>
         <p className="text-lg mt-7 break-words">{service!.name} at {business.name}</p>
         <p className="text-dim tabular-nums">{service!.durationMin} min, {formatMoney(service!.price * people.length)}{people.length > 1 && ` for ${people.length} people`}</p>
-        <p className="text-dim mt-auto pt-14 pb-5">Save this page or take a screenshot to remember the time.</p>
+        <section aria-labelledby="save-visit" className="mt-auto pt-12 pb-9">
+          <h2 id="save-visit" className="heading mb-3">Add to calendar</h2>
+          <AddToCalendar
+            event={customerEvent({ id: bookedId, service: service!.name, business: business.name, date, time, durationMin: service!.durationMin, timezone: business.timezone })}
+            file={bookedId ? source.file?.(bookedId) : undefined}
+          />
+        </section>
         <div className="flex flex-col gap-3 sm:flex-row">
           <button onClick={startAgain} className="btn btn-quiet">Book another visit</button>
           {onExit && <button onClick={onExit} className="btn btn-quiet">Back to Halo</button>}

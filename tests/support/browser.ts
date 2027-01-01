@@ -30,10 +30,10 @@ export interface Site {
   close(): Promise<void>;
 }
 
-export async function startSite(): Promise<Site> {
+export async function startSite(deps?: Record<string, unknown>): Promise<Site> {
   const dir = mkdtempSync(join(tmpdir(), 'halo-site-'));
   const [browser]: [Browser, unknown] = await Promise.all([chromium.launch(), build({ logLevel: 'silent', build: { outDir: dir, emptyOutDir: true } })]);
-  const halo = await startHalo({ site: dir });
+  const halo = await startHalo({ site: dir, deps });
   const problems: string[] = [];
   const saved = async (cookie: string) => (await halo.call('GET', '/api/load', { cookie })).body;
   return {

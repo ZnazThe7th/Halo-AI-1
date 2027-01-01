@@ -10,16 +10,16 @@
 
 **Constraints:** no change to existing tables. The live database and site stay as they are until the owner says so. Only Google, Apple and Microsoft addresses are ever fetched. 12px text, 44px controls, 390px wide, reduced motion, accessible.
 
-- [ ] **1. Events out** `shared/calendar.ts`, `tests/calendar.test.ts`
+- [x] **1. Events out** `shared/calendar.ts`, `tests/calendar.test.ts`
   - `zonedToUtc(date, minutes, zone): number`, `ownerEvent(appt, business, zone)`, `customerEvent(...)`, `feedEvents(account, now)`: 30 days back, 365 ahead, each repeat on its own day.
   - `eventsFile(events, now, name?): string` (RFC 5545: escaped, folded at 75 bytes, CRLF), `googleLink(event): string`.
-- [ ] **2. Busy times in** `server/busy.ts`, `tests/busy.test.ts`, dependency `ical.js`
+- [x] **2. Busy times in** `server/busy.ts`, `tests/busy.test.ts`, dependency `ical.js`
   - `calendarAddress(pasted): { url, company }` or a message in words, `download(url, fetch)`: same companies after every redirect, 4 seconds, 15 MB.
   - `readBusy(text, { from, to, timezone, email }): [start, end][]`, merged, times only.
-- [ ] **3. Booking** `shared/scheduling.ts`, `shared/booking.ts`, `tests/scheduling.test.ts`: `busy` in `availableSlots`, `openDays` and `addBooking`.
-- [ ] **4. Server** `backend/migrations/004_calendar_links.sql`, `server/calendar.ts`, `server/public.ts`, `tests/calendar-api.test.ts`
+- [x] **3. Booking** `shared/scheduling.ts`, `shared/booking.ts`, `tests/scheduling.test.ts`: `busy` in `availableSlots`, `openDays` and `addBooking`.
+- [x] **4. Server** `backend/migrations/004_calendar_links.sql`, `server/calendar.ts`, `server/public.ts`, `tests/calendar-api.test.ts`
   - `GET /api/calendar`, `POST` and `DELETE /api/calendar/link`, `GET /api/calendar/feed/:token.ics`, `POST /api/calendar/sources`, `POST /api/calendar/sources/:id/check`, `DELETE /api/calendar/sources/:id`, `GET /api/calendar/visits/:id/:date`, `GET /api/public/book/:slug/visits/:id`
-- [ ] **5. Screens** `services/useCalendarLinks.ts`, `components/CalendarLinks.tsx`, `components/AddToCalendar.tsx`, `BookingForm`, `visits`, `Dashboard`, `App`, `tests/calendar-screen.test.ts`, `tests/screens.test.ts`
+- [x] **5. Screens** `services/useCalendarLinks.ts`, `components/CalendarLinks.tsx`, `components/AddToCalendar.tsx`, `BookingForm`, `visits`, `Dashboard`, `App`, `tests/calendar-screen.test.ts`, `tests/screens.test.ts`
 - [ ] **6. Check** full tests, types, build, screenshots, commit, push. Then ask before the live database change.
 
 ## Review focus

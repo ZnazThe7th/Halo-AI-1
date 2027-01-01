@@ -70,6 +70,8 @@ If Google's private link turns out to be hours behind, blocking is not reliable 
 
 - Live site and database stay untouched until the owner says so. The tables must exist before the new version runs.
 - Google's private link has to be copied on a computer. Some work or school accounts hide it. Apple needs *Public Calendar* turned on, which lets anyone who has that link see that calendar. Halo says so where it asks for the link.
+- An appointment added with *Add to calendar* to an Outlook calendar shared as "busy only" can't be told apart from other plans, because Outlook removes the details. Halo says to change it there too after moving or cancelling.
+- Apple, Google and Outlook invitations the person declined don't block, when the calendar says so.
 - Same rules as the other screens: no text under 12px, controls at least 44px, accessible, reduced motion, 390px wide.
 
 ## How we'll know it works

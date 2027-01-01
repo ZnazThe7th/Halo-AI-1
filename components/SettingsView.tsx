@@ -2,6 +2,8 @@
 import React, { useState } from 'react';
 import { BusinessProfile, Service } from '../types';
 import type { Look } from '../shared/look';
+import CalendarLinksSettings from './CalendarLinks';
+import type { OwnCalendars } from '../services/useCalendarLinks';
 import DailyCopies from './DailyCopies';
 import TeamSettings from './TeamSettings';
 import type { MyTeam } from '../shared/team';
@@ -19,12 +21,13 @@ interface SettingsViewProps {
   lookSaveFailed: boolean;
   onRestoreCopy: (id: string) => Promise<string | undefined>;
   team: MyTeam | null;
+  calendars: OwnCalendars | null;
   saveFirst: () => Promise<unknown>;
   onTeamStarted: (team: MyTeam) => void;
   onOpenTeam: () => void;
 }
 
-const SettingsView: React.FC<SettingsViewProps> = ({ business, onUpdate, onLogout, isAuthenticated, look, onChangeLook, lookSaveFailed, onRestoreCopy, team, saveFirst, onTeamStarted, onOpenTeam }) => {
+const SettingsView: React.FC<SettingsViewProps> = ({ business, onUpdate, onLogout, isAuthenticated, look, onChangeLook, lookSaveFailed, onRestoreCopy, team, calendars, saveFirst, onTeamStarted, onOpenTeam }) => {
   // Modal States
   const [isLookOpen, setIsLookOpen] = useState(false);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
@@ -327,6 +330,7 @@ const SettingsView: React.FC<SettingsViewProps> = ({ business, onUpdate, onLogou
 
       {/* Account Actions */}
       <TaskSettings business={business} team={team} onUpdate={onUpdate} />
+      {calendars && <CalendarLinksSettings calendars={calendars} zone={business.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone} />}
       {(isAuthenticated || team) && <TeamSettings team={team} prepare={saveFirst} onStarted={onTeamStarted} onOpen={onOpenTeam} />}
       {isAuthenticated && <DailyCopies onRestore={onRestoreCopy} />}
 

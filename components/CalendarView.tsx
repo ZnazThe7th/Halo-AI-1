@@ -14,6 +14,7 @@ interface CalendarViewProps {
   onUpdateAppointment: (appt: Appointment) => void;
   onAddAppointment: (appt: Appointment) => void;
   onRemoveAppointment: (id: string) => void;
+  saveFirst?: () => Promise<boolean>;
 }
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -31,13 +32,13 @@ function addMonths(date: string, months: number): string {
   return toLocalDateStr(new Date(y, m - 1 + months, Math.min(d, last)));
 }
 
-const CalendarView: React.FC<CalendarViewProps> = ({ appointments, business, onUpdateAppointment, onAddAppointment, onRemoveAppointment }) => {
+const CalendarView: React.FC<CalendarViewProps> = ({ appointments, business, onUpdateAppointment, onAddAppointment, onRemoveAppointment, saveFirst }) => {
   const now = useNow();
   const today = toLocalDateStr(now);
   const [chosen, setChosen] = useState(today);
   const [view, setView] = useState<'Month' | 'Week'>('Month');
   const [filter, setFilter] = useState('ALL');
-  const actions = useVisitActions({ business, appointments, onUpdate: onUpdateAppointment, onAdd: onAddAppointment, onRemove: onRemoveAppointment });
+  const actions = useVisitActions({ business, appointments, onUpdate: onUpdateAppointment, onAdd: onAddAppointment, onRemove: onRemoveAppointment, saveFirst });
 
   const weekStart = addDays(chosen, -weekdayOf(chosen));
   const first = `${chosen.slice(0, 7)}-01`;

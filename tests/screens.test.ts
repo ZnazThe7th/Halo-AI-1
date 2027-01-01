@@ -3,12 +3,13 @@ import { AxeBuilder } from '@axe-core/playwright';
 import type { Page } from 'playwright-core';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { goTo, startSite, type Site } from './support/browser';
+import { internet, OUTLOOK, OUTLOOK_LINK } from './support/calendars';
 import { busyTeam } from './support/team';
 
 const NOW = new Date('2027-01-05T10:20:00'); // A Tuesday morning
 const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 let site: Site;
-beforeAll(async () => { site = await startSite(); site.halo.setNow(NOW.toISOString()); });
+beforeAll(async () => { site = await startSite({ fetch: internet({ [OUTLOOK_LINK]: OUTLOOK }).fetch }); site.halo.setNow(NOW.toISOString()); });
 afterAll(() => site?.close());
 
 const visit = (id: string, clientName: string, time: string, o: object = {}) => ({ id, clientId: id, clientName, serviceId: 'piano', date: '2027-01-05', time, status: 'CONFIRMED', ...o });
@@ -70,6 +71,40 @@ for (const phone of [true, false]) {
     await page.getByRole('button', { name: 'Confirm booking' }).click();
     await page.getByRole('heading', { name: /you're booked/i }).waitFor();
     await check(page, 'booked');
+  }, 60_000);
+
+  test.concurrent(`calendar links on a ${where}`, async () => {
+    const owner = await site.newOwner({ appointments: busyDay() }, { timezone });
+    const page = await site.open('/', { phone, at: NOW });
+    await site.signIn(page, owner.email);
+    await goTo(page, 'Settings');
+    const part = page.getByRole('region', { name: 'Your calendar' });
+    await part.getByRole('button', { name: 'Connect' }).click();
+    const sheet = page.getByRole('dialog');
+    for (const company of ['Google', 'Apple', 'Outlook']) { await sheet.getByRole('button', { name: company, exact: true }).click(); await check(page, `connect ${company}`, 'dialog'); }
+    await sheet.getByLabel('Calendar link').fill('https://example.com');
+    await sheet.getByRole('button', { name: 'Connect' }).click();
+    await sheet.getByRole('alert').waitFor();
+    await check(page, 'a wrong link', 'dialog');
+    await sheet.getByLabel('Calendar link').fill(OUTLOOK_LINK);
+    await sheet.getByRole('button', { name: 'Connect' }).click();
+    await sheet.getByRole('button', { name: 'Done' }).waitFor();
+    await check(page, 'connected', 'dialog');
+    await sheet.getByRole('button', { name: 'Done' }).click();
+    await part.getByRole('button', { name: /Outlook calendar/ }).click();
+    await check(page, 'one calendar', 'dialog');
+    await page.keyboard.press('Escape');
+    await part.getByRole('button', { name: 'Get my link' }).click();
+    for (const company of ['Google', 'Apple', 'Outlook']) { await sheet.getByRole('button', { name: company, exact: true }).click(); await check(page, `Halo in ${company}`, 'dialog'); }
+    await sheet.getByRole('button', { name: 'Replace link' }).click();
+    await check(page, 'replace the link', 'dialog');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await check(page, 'calendar links in Settings', '#calendar-links', '#calendar-links');
+    await goTo(page, 'Today');
+    await page.getByRole('button', { name: 'Options for Emily Park' }).click();
+    await page.getByRole('menuitem', { name: 'Add to Google, Apple or Outlook' }).click();
+    await check(page, 'add one appointment', 'dialog');
   }, 60_000);
 
   test.concurrent(`rating on a ${where}`, async () => {

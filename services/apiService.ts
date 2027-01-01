@@ -2,6 +2,7 @@
 import type { MyTeam, PersonMonth, Totals } from '../shared/team';
 import type { AccountData } from '../shared/merge';
 import type { Look } from '../shared/look';
+import type { CalendarLinks } from '../shared/calendarLinks';
 import type { BookingRequest, PublicBusiness } from '../shared/booking';
 import type { TaskType } from '../types';
 import type { SyncApi } from './sync';
@@ -82,7 +83,7 @@ export const getSlots = (slug: string, serviceId: string, date: string) =>
   request<{ slots: string[] }>('GET', `/public/book/${encodeURIComponent(slug)}/slots?${new URLSearchParams({ serviceId, date })}`);
 export const getOpenDays = (slug: string, serviceId: string, from: string) =>
   request<{ days: string[] }>('GET', `/public/book/${encodeURIComponent(slug)}/days?${new URLSearchParams({ serviceId, from })}`);
-export const book = (slug: string, booking: BookingRequest) => request<{ booked: boolean }>('POST', `/public/book/${encodeURIComponent(slug)}`, booking);
+export const book = (slug: string, booking: BookingRequest) => request<{ booked: boolean; id: string }>('POST', `/public/book/${encodeURIComponent(slug)}`, booking);
 
 export interface VisitToRate { business: string; service: string; date: string; time: string; staff: { id: string; name: string }[] }
 export interface RatingInput { businessRating: number; staffId?: string; staffRating?: number; comment?: string }
@@ -140,3 +141,28 @@ export const teamApi = {
   leave: () => request<{ success: boolean }>('POST', '/team/leave'),
   close: () => request<{ success: boolean }>('DELETE', '/team'),
 } satisfies TeamSource & Record<string, unknown>;
+
+// ---- Calendar links ----
+
+type CalendarReply = Promise<ApiResponse<CalendarLinks>>;
+const timezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+/** What Settings needs. Every answer is how things are afterwards. The demo has its own. */
+export interface CalendarApi {
+  get(): CalendarReply;
+  makeLink(replace?: boolean): CalendarReply;
+  endLink(): CalendarReply;
+  connect(link: string): CalendarReply;
+  check(id: string): CalendarReply;
+  disconnect(id: string): CalendarReply;
+}
+export const calendarApi: CalendarApi = {
+  get: () => request('GET', '/calendar'),
+  makeLink: (replace) => request('POST', '/calendar/link', { replace, timezone: timezone() }),
+  endLink: () => request('DELETE', '/calendar/link'),
+  connect: (link) => request('POST', '/calendar/sources', { link, timezone: timezone() }),
+  check: (id) => request('POST', `/calendar/sources/${encodeURIComponent(id)}/check`, {}),
+  disconnect: (id) => request('DELETE', `/calendar/sources/${encodeURIComponent(id)}`),
+};
+/** Files a phone or computer opens in its own calendar. */
+export const visitFile = (id: string, date: string) => `/api/calendar/visits/${encodeURIComponent(id)}/${date}?${new URLSearchParams({ zone: timezone() })}`;
+export const bookedFile = (slug: string, id: string) => `/api/public/book/${encodeURIComponent(slug)}/visits/${encodeURIComponent(id)}`;

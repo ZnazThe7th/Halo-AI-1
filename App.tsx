@@ -20,6 +20,7 @@ import { PWAInstallPrompt, OfflineIndicator } from './components/PWAInstallPromp
 import { useAuth } from './services/authContext';
 import { useAccount } from './services/useAccount';
 import { useTeam } from './services/useTeam';
+import { useCalendarLinks } from './services/useCalendarLinks';
 import { useApplyLook, useLook } from './services/useLook';
 import { demoAccount } from './services/demoData';
 import { DEMO_TEAM, demoTeam } from './services/demoTeam';
@@ -81,6 +82,8 @@ const App: React.FC = () => {
   const team = isDemoMode ? DEMO_TEAM : own.team;
   // The team's rates count, so a person's own screens show the same amounts
   useEffect(() => { if (team) setTimeEntries((prev) => priceOwn(prev, team)); }, [team, timeEntries, setTimeEntries]);
+  const calendars = useCalendarLinks(email, isDemoMode);
+  const saveFirst = email && !isDemoMode ? async () => !!await sync.current?.flush() : undefined;
   const savedFirst = useMemo(() => ({
     ...teamApi,
     month: async (month: string) => { await sync.current?.flush(); return teamApi.month(month); },
@@ -393,23 +396,26 @@ const App: React.FC = () => {
   };
 
   // The demo books into the example data. Everyone else uses the same page and server rules as their customers.
+  const calendarSources = calendars?.links?.sources;
+  const demoBusy = useMemo(() => (isDemoMode ? calendarSources?.flatMap(s => s.next) : undefined), [isDemoMode, calendarSources]);
   const demoBooking = useMemo<BookingSource>(() => ({
     getBusiness: async () => ({ data: publicBusiness(businessProfile, new Date()) }),
     getOpenDays: async (serviceId, from) => {
       const service = businessProfile.services.find(s => s.id === serviceId)!;
-      return { data: openDays({ business: businessProfile, appointments, service, from, now: new Date() }) };
+      return { data: openDays({ business: businessProfile, appointments, service, from, now: new Date(), busy: demoBusy }) };
     },
     getSlots: async (serviceId, date) => {
       const service = businessProfile.services.find(s => s.id === serviceId)!;
-      return { data: availableSlots({ business: businessProfile, appointments, service, date, now: new Date() }) };
+      return { data: availableSlots({ business: businessProfile, appointments, service, date, now: new Date(), busy: demoBusy }) };
     },
     book: async (request) => {
       try {
-        setAll(addBooking({ businessProfile, clients, appointments, expenses, ratings, bonusEntries, timeEntries }, businessProfile, request, new Date()));
-        return {};
+        const next = addBooking({ businessProfile, clients, appointments, expenses, ratings, bonusEntries, timeEntries }, businessProfile, request, new Date(), demoBusy);
+        setAll(next);
+        return { data: { id: next.appointments.at(-1)!.id } };
       } catch (e) { return { error: (e as Error).message }; }
     },
-  }), [businessProfile, clients, appointments, expenses, ratings, bonusEntries, timeEntries, setAll]);
+  }), [businessProfile, clients, appointments, expenses, ratings, bonusEntries, timeEntries, setAll, demoBusy]);
   const ownerBooking = useMemo(() => (bookingSlug ? onlineBooking(bookingSlug) : null), [bookingSlug]);
 
   // 1. The booking page, as customers see it
@@ -460,6 +466,7 @@ const App: React.FC = () => {
             onUpdateAppointment={handleUpdateAppointment}
             onAddAppointment={handleAddAppointment}
             onRemoveAppointment={handleRemoveAppointment}
+            saveFirst={saveFirst}
         />;
 
       case ViewState.SETTINGS:
@@ -473,6 +480,7 @@ const App: React.FC = () => {
           lookSaveFailed={ownLook.saveFailed}
           onRestoreCopy={handleRestoreCopy}
           team={team}
+          calendars={calendars}
           saveFirst={async () => sync.current?.flush()}
           onTeamStarted={(f) => joined(f)}
           onOpenTeam={openTeam}
@@ -541,6 +549,9 @@ const App: React.FC = () => {
             onUpdateAppointment={handleUpdateAppointment}
             onAddAppointment={handleAddAppointment}
             onRemoveAppointment={handleRemoveAppointment}
+            saveFirst={saveFirst}
+            calendarProblem={calendars?.links?.sources.find(s => s.overdue)?.company}
+            onFixCalendar={() => openScreen(ViewState.SETTINGS)}
             onNavigateToCalendar={() => navigateTo(ViewState.CALENDAR)}
         />;
     }

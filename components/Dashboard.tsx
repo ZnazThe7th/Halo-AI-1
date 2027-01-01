@@ -22,6 +22,10 @@ interface DashboardProps {
   onUpdateAppointment: (appt: Appointment) => void;
   onAddAppointment: (appt: Appointment) => void;
   onRemoveAppointment: (id: string) => void;
+  saveFirst?: () => Promise<boolean>;
+  /** The company whose calendar Halo hasn't been able to read for a day. */
+  calendarProblem?: string;
+  onFixCalendar: () => void;
   onNavigateToCalendar: () => void;
 }
 
@@ -36,11 +40,11 @@ function averageRating(ratings: ClientRating[], now: Date) {
   return { count: recent.length, business, staff, total: business && staff ? business * 0.6 + staff * 0.4 : business || staff };
 }
 
-const Dashboard: React.FC<DashboardProps> = ({ business, appointments, bonusEntries, timeEntries, clients, tasks, team, ratings, onUpdateAppointment, onAddAppointment, onRemoveAppointment, onNavigateToCalendar }) => {
+const Dashboard: React.FC<DashboardProps> = ({ business, appointments, bonusEntries, timeEntries, clients, tasks, team, ratings, onUpdateAppointment, onAddAppointment, onRemoveAppointment, saveFirst, calendarProblem, onFixCalendar, onNavigateToCalendar }) => {
   const now = useNow();
   const today = toLocalDateStr(now);
   const [tab, setTab] = useState<'Today' | 'Past'>('Today');
-  const actions = useVisitActions({ business, appointments, onUpdate: onUpdateAppointment, onAdd: onAddAppointment, onRemove: onRemoveAppointment });
+  const actions = useVisitActions({ business, appointments, onUpdate: onUpdateAppointment, onAdd: onAddAppointment, onRemove: onRemoveAppointment, saveFirst });
 
   const visits = useMemo(() => appointmentsOn(appointments, today), [appointments, today]);
   const rows = dayPlan(visits, business, minutesOf(now));
@@ -62,6 +66,13 @@ const Dashboard: React.FC<DashboardProps> = ({ business, appointments, bonusEntr
         </div>
         <div className="lg:hidden"><Segments label="Which appointments" options={['Today', 'Past']} value={tab} onChange={setTab} /></div>
       </header>
+
+      {calendarProblem && (
+        <div role="status" className="group-list flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-4 py-3.5 mb-6">
+          <p className="flex-1 min-w-[14rem]"><span className="font-semibold block">Halo can't read your {calendarProblem} calendar</span><span className="note">New plans there aren't blocking bookings.</span></p>
+          <button type="button" onClick={onFixCalendar} className="btn btn-quiet btn-small">See why</button>
+        </div>
+      )}
 
       <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-14">
         <div>

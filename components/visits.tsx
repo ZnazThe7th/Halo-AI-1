@@ -1,12 +1,15 @@
 /** How one entry looks in a day's list, and everything the owner can do with it. Shared by Today and the calendar. */
-import React, { useState } from 'react';
-import { Ban, Briefcase, CheckCircle, ClipboardList, Pencil, Trash2, Video, XCircle, type LucideIcon } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Ban, Briefcase, CalendarPlus, CheckCircle, ClipboardList, Pencil, Trash2, Video, XCircle, type LucideIcon } from 'lucide-react';
 import { formatMoney, formatTime, longDate } from '../constants';
 import { newEntry } from '../services/entry';
 import { settleVisit, type VisitState } from '../shared/day';
 import { appointmentPrice } from '../shared/money';
 import { durationOf } from '../shared/scheduling';
 import { AppointmentStatus, type Appointment, type BusinessProfile } from '../types';
+import { visitFile } from '../services/apiService';
+import { ownerEvent } from '../shared/calendar';
+import AddToCalendar from './AddToCalendar';
 import Dialog from './Dialog';
 import EntryForm from './EntryForm';
 import HaloRing from './HaloRing';
@@ -92,13 +95,16 @@ interface Handlers {
   onUpdate: (appt: Appointment) => void;
   onAdd: (appt: Appointment) => void;
   onRemove: (id: string) => void;
+  /** Resolves to whether everything is on the server. Without an account there is no server to ask. */
+  saveFirst?: () => Promise<boolean>;
 }
 type Open =
   | { kind: 'details'; appt: Appointment }
+  | { kind: 'export'; appt: Appointment }
   | { kind: 'form'; appt: Appointment; isNew: boolean }
   | { kind: 'confirm'; title: string; text: string; yes: string; run: () => void };
 
-export function useVisitActions({ business, appointments, onUpdate, onAdd, onRemove }: Handlers): VisitActions {
+export function useVisitActions({ business, appointments, onUpdate, onAdd, onRemove, saveFirst }: Handlers): VisitActions {
   const [open, setOpen] = useState<Open | null>(null);
   const close = () => setOpen(null);
   const settle = (appt: Appointment, status: AppointmentStatus.COMPLETED | AppointmentStatus.CANCELLED) => {
@@ -120,6 +126,7 @@ export function useVisitActions({ business, appointments, onUpdate, onAdd, onRem
         text: `Cancel ${noun}`, icon: XCircle,
         run: () => confirm(`Cancel this ${noun}?`, `${name}, ${longDate(appt.date)} at ${formatTime(appt.time)}.${appt.recurrence ? ' Other repeats stay on the calendar.' : ''}`, `Cancel ${noun}`, () => settle(appt, AppointmentStatus.CANCELLED)),
       }] : []),
+      ...(isOpen(appt) || appt.status === AppointmentStatus.BLOCKED ? [{ text: ELSEWHERE, icon: CalendarPlus, run: () => setOpen({ kind: 'export', appt }) }] : []),
       {
         text: 'Remove', icon: Trash2, danger: true,
         run: () => confirm(`Remove ${name}?`, appt.recurrence ? 'This removes every repeat from the calendar, past and future.' : `${longDate(appt.date)} at ${formatTime(appt.time)} will be taken off the calendar.`, 'Remove', () => onRemove(appt.id)),
@@ -129,7 +136,7 @@ export function useVisitActions({ business, appointments, onUpdate, onAdd, onRem
 
   const windows = open && (
     open.kind === 'form' ? (
-      <Dialog title={open.isNew ? 'Add to calendar' : 'Edit'} onClose={close} keepOpen>
+      <Dialog title={open.isNew ? 'New entry' : 'Edit'} onClose={close} keepOpen>
         <EntryForm entry={open.appt} isNew={open.isNew} services={business.services} onCancel={close} onSave={(appt) => { (open.isNew ? onAdd : onUpdate)(appt); close(); }} />
       </Dialog>
     ) : open.kind === 'confirm' ? (
@@ -140,11 +147,28 @@ export function useVisitActions({ business, appointments, onUpdate, onAdd, onRem
           <button type="button" onClick={() => { open.run(); close(); }} className="btn btn-danger flex-1">{open.yes}</button>
         </div>
       </Dialog>
-    ) : <Details key={open.appt.id} appt={open.appt} business={business} onClose={close} menu={menu(open.appt)} />
+    ) : open.kind === 'export' ? <Export appt={open.appt} business={business} saveFirst={saveFirst} onClose={close} /> : <Details key={open.appt.id} appt={open.appt} business={business} onClose={close} menu={menu(open.appt)} />
   );
 
   return { complete, menu, windows, show: (appt) => setOpen({ kind: 'details', appt }), add: (date, time) => setOpen({ kind: 'form', appt: newEntry(date, business.services, time), isNew: true }) };
 }
+
+const ELSEWHERE = 'Add to Google, Apple or Outlook';
+
+const Export: React.FC<{ appt: Appointment; business: BusinessProfile; saveFirst?: () => Promise<boolean>; onClose: () => void }> = ({ appt, business, saveFirst, onClose }) => {
+  const [saved, setSaved] = useState(false); // Until then, the file is made on this device
+  const save = useRef(saveFirst);
+  useEffect(() => { void save.current?.().then(setSaved); }, []);
+  const event = ownerEvent(appt, business, business.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone);
+  return (
+    <Dialog title="Add to your calendar" onClose={onClose}>
+      <p className="font-semibold break-words">{event.title}</p>
+      <p className="text-dim tabular-nums mb-5">{longDate(appt.date)} at {formatTime(appt.time)}</p>
+      <AddToCalendar event={event} file={saved ? visitFile(appt.id, appt.date) : undefined} />
+      <p className="note mt-5">This adds it once. If you move or cancel it in Halo later, change it there too.</p>
+    </Dialog>
+  );
+};
 
 const STATUS_WORDS: Record<AppointmentStatus, string> = { CONFIRMED: 'Confirmed', PENDING: 'Not confirmed yet', COMPLETED: 'Completed', CANCELLED: 'Cancelled', BLOCKED: 'Blocked' };
 
@@ -166,7 +190,7 @@ const Details: React.FC<{ appt: Appointment; business: BusinessProfile; menu: Me
         {facts.map(([name, value]) => <div key={name} className="flex justify-between gap-6 px-4 py-3"><dt className="text-dim">{name}</dt><dd className="text-right tabular-nums min-w-0 break-words whitespace-pre-line">{value}</dd></div>)}
       </dl>
       <div className="grid gap-3 grid-cols-2">
-        {menu.map(({ text, run, danger }) => <button key={text} type="button" onClick={() => { onClose(); run(); }} className={`btn px-4 ${text === 'Complete' ? 'col-span-2' : danger ? `btn-danger ${menu.length > 2 ? 'col-span-2' : ''}` : 'btn-quiet'}`}>{text}</button>)}
+        {menu.map(({ text, run, danger }) => <button key={text} type="button" onClick={() => { onClose(); run(); }} className={`btn px-4 ${text === 'Complete' ? 'col-span-2' : text === ELSEWHERE ? 'btn-quiet col-span-2' : danger ? `btn-danger ${menu.length > 2 ? 'col-span-2' : ''}` : 'btn-quiet'}`}>{text}</button>)}
       </div>
     </Dialog>
   );
