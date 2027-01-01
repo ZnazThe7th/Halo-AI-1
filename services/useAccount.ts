@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { DEFAULT_BUSINESS } from '../constants';
 import type { AccountData } from '../shared/merge';
-import type { Appointment, BonusEntry, BusinessProfile, Client, ClientRating, Expense } from '../types';
+import type { Appointment, BonusEntry, BusinessProfile, Client, ClientRating, Expense, TimeEntry } from '../types';
 import { accountApi } from './apiService';
 import { AccountSync, type SyncStatus } from './sync';
 
@@ -20,6 +20,7 @@ export function useAccount(email: string | null) {
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [ratings, setRatings] = useState<ClientRating[]>([]);
   const [bonusEntries, setBonusEntries] = useState<BonusEntry[]>([]);
+  const [timeEntries, setTimeEntries] = useState<TimeEntry[]>([]);
   const [status, setStatus] = useState<SyncStatus>('loading');
   const sync = useRef<AccountSync | null>(null);
   /** Details typed at sign-up, used when the new account turns out to be empty. */
@@ -32,6 +33,7 @@ export function useAccount(email: string | null) {
     setExpenses(d.expenses ?? []);
     setRatings(d.ratings ?? []);
     setBonusEntries(d.bonusEntries ?? []);
+    setTimeEntries(d.timeEntries ?? []);
   }, []);
 
   useEffect(() => {
@@ -65,11 +67,11 @@ export function useAccount(email: string | null) {
   }, [email, setAll]);
 
   useEffect(() => {
-    sync.current?.change({ businessProfile, clients, appointments, expenses, ratings, bonusEntries });
-  }, [businessProfile, clients, appointments, expenses, ratings, bonusEntries]);
+    sync.current?.change({ businessProfile, clients, appointments, expenses, ratings, bonusEntries, timeEntries });
+  }, [businessProfile, clients, appointments, expenses, ratings, bonusEntries, timeEntries]);
 
   return {
     businessProfile, setBusinessProfile, clients, setClients, appointments, setAppointments, expenses, setExpenses,
-    ratings, setRatings, bonusEntries, setBonusEntries, setAll, status, newProfile, sync,
+    ratings, setRatings, bonusEntries, setBonusEntries, timeEntries, setTimeEntries, setAll, status, newProfile, sync,
   };
 }

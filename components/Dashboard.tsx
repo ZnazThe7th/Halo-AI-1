@@ -4,14 +4,18 @@ import { minutesOf, useNow } from '../services/useNow';
 import { dayPlan, inWords, upcomingVisits, type DayRow } from '../shared/day';
 import { earnings } from '../shared/money';
 import { addDays, appointmentsOn, resolvedVisits, toMinutes } from '../shared/scheduling';
-import { AppointmentStatus, type Appointment, type BonusEntry, type BusinessProfile, type ClientRating } from '../types';
+import { AppointmentStatus, type Appointment, type BonusEntry, type BusinessProfile, type Client, type ClientRating, type TimeEntry } from '../types';
 import Segments from './Segments';
+import TaskClock, { type TaskActions } from './TaskClock';
 import { clock, countVisits, describe, isOpen, TIMELINE, useVisitActions, VisitRow, type VisitActions } from './visits';
 
 interface DashboardProps {
   business: BusinessProfile;
   appointments: Appointment[];
   bonusEntries: BonusEntry[];
+  timeEntries: TimeEntry[];
+  clients: Client[];
+  tasks: TaskActions;
   ratings: ClientRating[];
   onUpdateAppointment: (appt: Appointment) => void;
   onAddAppointment: (appt: Appointment) => void;
@@ -30,7 +34,7 @@ function averageRating(ratings: ClientRating[], now: Date) {
   return { count: recent.length, business, staff, total: business && staff ? business * 0.6 + staff * 0.4 : business || staff };
 }
 
-const Dashboard: React.FC<DashboardProps> = ({ business, appointments, bonusEntries, ratings, onUpdateAppointment, onAddAppointment, onRemoveAppointment, onNavigateToCalendar }) => {
+const Dashboard: React.FC<DashboardProps> = ({ business, appointments, bonusEntries, timeEntries, clients, tasks, ratings, onUpdateAppointment, onAddAppointment, onRemoveAppointment, onNavigateToCalendar }) => {
   const now = useNow();
   const today = toLocalDateStr(now);
   const [tab, setTab] = useState<'Today' | 'Past'>('Today');
@@ -39,7 +43,7 @@ const Dashboard: React.FC<DashboardProps> = ({ business, appointments, bonusEntr
   const visits = useMemo(() => appointmentsOn(appointments, today), [appointments, today]);
   const rows = dayPlan(visits, business, minutesOf(now));
   const upcoming = useMemo(() => upcomingVisits(appointments, today, 3), [appointments, today]);
-  const money = useMemo(() => earnings({ business, appointments, bonusEntries, expenses: [], today }), [business, appointments, bonusEntries, today]);
+  const money = useMemo(() => earnings({ business, appointments, bonusEntries, timeEntries, expenses: [], today }), [business, appointments, bonusEntries, timeEntries, today]);
   const rating = averageRating(ratings, now);
   const week = useMemo(() => Array.from({ length: 7 }, (_, i) => {
     const date = addDays(today, i - 6);
@@ -58,6 +62,8 @@ const Dashboard: React.FC<DashboardProps> = ({ business, appointments, bonusEntr
       </header>
 
       <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-14">
+        <div>
+        <TaskClock entries={timeEntries} types={business.taskTypes ?? []} clients={clients} today={today} actions={tasks} />
         <section aria-label={tab === 'Today' ? "Today's appointments" : 'Past appointments'}>
           <div className="hidden lg:flex justify-between items-center mb-4">
             <Segments label="Which appointments" options={['Today', 'Past']} value={tab} onChange={setTab} />
@@ -73,6 +79,7 @@ const Dashboard: React.FC<DashboardProps> = ({ business, appointments, bonusEntr
             </div>
           )}
         </section>
+        </div>
 
         <div className="mt-10 space-y-10 lg:mt-0">
           <dl className="group-list tabular-nums">

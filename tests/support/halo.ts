@@ -93,5 +93,5 @@ export const studio = (over: Record<string, unknown> = {}) => ({
 });
 
 export const account = (over: Record<string, unknown> = {}) => ({
-  businessProfile: studio(), clients: [], appointments: [], expenses: [], ratings: [], bonusEntries: [], ...over,
+  businessProfile: studio(), clients: [], appointments: [], expenses: [], ratings: [], bonusEntries: [], timeEntries: [], ...over,
 });

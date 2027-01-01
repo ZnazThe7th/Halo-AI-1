@@ -46,12 +46,13 @@ test('malformed data is refused', async () => {
   expect((await save(cookie, revision, account({ businessProfile: null }))).status).toBe(400);
 });
 
-test('save points still work and stay private', async () => {
-  const a = await halo.signup('a');
-  const b = await halo.signup('b');
-  const made = await halo.call('POST', '/api/savepoints', { cookie: a.cookie, body: { label: 'Before tax', snapshot: account(), snapshotVersion: 1 } });
-  expect(made.status).toBe(201);
-  expect((await halo.call('GET', '/api/savepoints', { cookie: a.cookie })).body).toHaveLength(1);
-  expect((await halo.call('GET', `/api/savepoints/${made.body.id}`, { cookie: a.cookie })).body.label).toBe('Before tax');
-  expect((await halo.call('GET', `/api/savepoints/${made.body.id}`, { cookie: b.cookie })).status).toBe(404);
+test('tasks are saved, and a tab from before the task clock leaves them alone', async () => {
+  const { cookie } = await halo.signup();
+  const { revision } = await load(cookie);
+  expect((await load(cookie)).timeEntries).toEqual([]);
+  const first = await save(cookie, revision, account({ timeEntries: [{ id: 't' }] }));
+  const { timeEntries: _new, ...old } = account({ clients: [client('x')] }) as any;
+  expect((await save(cookie, first.body.revision, old)).status).toBe(200);
+  expect(await load(cookie)).toMatchObject({ timeEntries: [{ id: 't' }], clients: [{ id: 'x' }] });
+  expect((await save(cookie, first.body.revision + 1, account({ timeEntries: 'oops' }))).status).toBe(400);
 });

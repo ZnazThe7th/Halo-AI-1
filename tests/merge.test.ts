@@ -24,3 +24,8 @@ test('profile fields merge one by one', () => {
   );
   expect(r.businessProfile).toMatchObject({ taxRate: 20, name: 'New Name' });
 });
+test('tasks started on two devices are both kept', () => {
+  const e = (id: string) => ({ id, task: id }) as any;
+  const r = mergeAccount(account() as any, account({ timeEntries: [e('phone')] }) as any, account({ timeEntries: [e('desk')] }) as any);
+  expect(r.timeEntries.map((x) => x.id)).toEqual(['desk', 'phone']);
+});

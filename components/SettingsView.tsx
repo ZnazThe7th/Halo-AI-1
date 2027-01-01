@@ -2,7 +2,9 @@
 import React, { useState } from 'react';
 import { BusinessProfile, Service } from '../types';
 import type { Look } from '../shared/look';
+import DailyCopies from './DailyCopies';
 import LookPicker from './LookPicker';
+import TaskSettings from './TaskSettings';
 import { Plus, X, Edit3, Trash2, Store, DollarSign, Timer, Calculator, Palette, Camera, Upload, LogOut, Mail, Bell } from 'lucide-react';
 
 interface SettingsViewProps {
@@ -13,9 +15,10 @@ interface SettingsViewProps {
   look: Look;
   onChangeLook: (look: Look) => void;
   lookSaveFailed: boolean;
+  onRestoreCopy: (id: string) => Promise<string | undefined>;
 }
 
-const SettingsView: React.FC<SettingsViewProps> = ({ business, onUpdate, onLogout, isAuthenticated, look, onChangeLook, lookSaveFailed }) => {
+const SettingsView: React.FC<SettingsViewProps> = ({ business, onUpdate, onLogout, isAuthenticated, look, onChangeLook, lookSaveFailed, onRestoreCopy }) => {
   // Modal States
   const [isLookOpen, setIsLookOpen] = useState(false);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
@@ -317,6 +320,9 @@ const SettingsView: React.FC<SettingsViewProps> = ({ business, onUpdate, onLogou
       </section>
 
       {/* Account Actions */}
+      <TaskSettings business={business} onUpdate={onUpdate} />
+      {isAuthenticated && <DailyCopies onRestore={onRestoreCopy} />}
+
       {isAuthenticated && (
         <section className="border-t border-zinc-200 dark:border-zinc-800 pt-8">
             <div className="flex justify-between items-center">

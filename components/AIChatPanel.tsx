@@ -1,7 +1,7 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import { X, Send, Sparkles, Loader2, AlertTriangle } from 'lucide-react';
-import { Appointment, BonusEntry, Client, Expense, BusinessProfile, AppointmentStatus } from '../types';
+import { Appointment, BonusEntry, TimeEntry, Client, Expense, BusinessProfile, AppointmentStatus } from '../types';
 import { toLocalDateStr } from '../constants';
 import { askAi, type AiMessage } from '../services/apiService';
 import { earnings } from '../shared/money';
@@ -13,6 +13,7 @@ interface AIChatPanelProps {
   clients: Client[];
   appointments: Appointment[];
   bonusEntries: BonusEntry[];
+  timeEntries: TimeEntry[];
   expenses: Expense[];
   onAddClient: (client: Client) => void;
   onAddAppointment: (appt: Appointment) => void;
@@ -35,6 +36,7 @@ const AIChatPanel: React.FC<AIChatPanelProps> = ({
   clients, 
   appointments, 
   bonusEntries,
+  timeEntries,
   expenses,
   onAddClient, 
   onAddAppointment 
@@ -90,13 +92,14 @@ Keep responses short and actionable.`
   const executeTool = (name: string, args: any): any => {
     switch (name) {
       case 'getFinancialStats': {
-        const totals = earnings({ business, appointments, bonusEntries, expenses, today: toLocalDateStr() });
+        const totals = earnings({ business, appointments, bonusEntries, expenses, timeEntries, today: toLocalDateStr() });
         return {
           grossRevenue: totals.gross,
           revenueThisMonth: totals.month,
           netEarnings: totals.net,
           appointmentsCount: appointments.length,
           completedCount: totals.completedCount,
+          finishedTasks: totals.taskCount,
           clientCount: clients.length,
           monthlyGoal: business.monthlyRevenueGoal,
           goalProgress: `${Math.min(100, (totals.month / (business.monthlyRevenueGoal || 1)) * 100).toFixed(1)}%`

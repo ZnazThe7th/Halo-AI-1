@@ -6,7 +6,6 @@ export enum ViewState {
   CALENDAR = 'CALENDAR',
   SETTINGS = 'SETTINGS',
   MY_BUSINESS = 'MY_BUSINESS',
-  SAVE_POINTS = 'SAVE_POINTS', // Manual save/load snapshots across devices
   BOOKING_PUBLIC = 'BOOKING_PUBLIC', // The client-facing view
   RATING_PAGE = 'RATING_PAGE' // Public rating page
 }
@@ -45,6 +44,28 @@ export interface BusinessProfile {
   };
   staff?: Staff[]; // People who work with the business
   timezone?: string; // IANA name, e.g. America/New_York. Working hours are in this zone.
+  taskTypes?: TaskType[]; // What the owner clocks time on
+  roundUpTasks?: boolean; // Count tasks in 6-minute steps
+}
+
+export interface TaskType {
+  id: string;
+  name: string;
+  rate: number; // Dollars an hour
+}
+
+/** One stretch of work. It keeps its own rate and rounding, so changing a rate never changes past pay. */
+export interface TimeEntry {
+  id: string;
+  taskTypeId: string;
+  task: string;
+  rate: number;
+  client?: string; // A client or case, as typed
+  personal?: boolean; // Missing means it is the firm's
+  roundUp?: boolean;
+  date: string; // YYYY-MM-DD where the person was when it started
+  startedAt: string; // ISO timestamp
+  finishedAt?: string; // Missing while it is running
 }
 
 export interface Client {
@@ -63,6 +84,7 @@ export interface Expense {
   amount: number;
   date: string;
   category: 'Supplies' | 'Rent' | 'Marketing' | 'Other';
+  personal?: boolean; // Missing means it is the firm's
 }
 
 export interface BonusEntry {

@@ -2,7 +2,6 @@
 import type { AccountData } from '../shared/merge';
 import type { Look } from '../shared/look';
 import type { BookingRequest, PublicBusiness } from '../shared/booking';
-import { getDeviceFingerprint } from './deviceFingerprint';
 import type { SyncApi } from './sync';
 
 /** `status` is 0 when the server could not be reached. */
@@ -11,13 +10,13 @@ export interface ApiResponse<T> { data?: T; error?: string; status: number }
 const TIMEOUT_MS = 15_000; // The first request after a quiet period can be slow
 const UNREACHABLE = "Halo can't be reached right now. Check your connection and try again.";
 
-async function request<T>(method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<ApiResponse<T>> {
+async function request<T>(method: string, path: string, body?: unknown): Promise<ApiResponse<T>> {
   let response: Response;
   try {
     response = await fetch(`/api${path}`, {
       method,
       credentials: 'same-origin',
-      headers: { ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...headers },
+      headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
@@ -43,8 +42,8 @@ export const logout = () => request<{ success: boolean }>('POST', '/logout');
 // ---- Account data ----
 
 type Loaded = AccountData & { revision: number };
-const toAccount = ({ businessProfile, clients, appointments, expenses, ratings, bonusEntries }: Loaded): AccountData =>
-  ({ businessProfile, clients, appointments, expenses, ratings, bonusEntries });
+const toAccount = ({ businessProfile, clients, appointments, expenses, ratings, bonusEntries, timeEntries }: Loaded): AccountData =>
+  ({ businessProfile, clients, appointments, expenses, ratings, bonusEntries, timeEntries });
 
 export const accountApi: SyncApi = {
   async load(after) {
@@ -99,20 +98,10 @@ export interface AiMessage {
 export const askAi = (messages: AiMessage[], options: { tools?: boolean; json?: boolean } = {}) =>
   request<{ message: AiMessage }>('POST', '/ai/chat', { messages, ...options });
 
-// ---- Save points ----
+// ---- Daily copies ----
 
-export interface SavePointMeta {
-  id: string;
-  label: string;
-  snapshot_version: number;
-  device_type: string;
-  device_name: string;
-  created_at: string;
-}
-export interface SavePointFull extends SavePointMeta { user_email: string; device_id: string | null; snapshot_json: any }
-
-export const createSavePoint = (label: string, snapshot: unknown, snapshotVersion: number) =>
-  request<SavePointMeta>('POST', '/savepoints', { label, snapshot, snapshotVersion }, { 'X-Device-Fingerprint': getDeviceFingerprint() });
-export const listSavePoints = () => request<SavePointMeta[]>('GET', '/savepoints');
-export const getSavePoint = (id: string) => request<SavePointFull>('GET', `/savepoints/${encodeURIComponent(id)}`);
-export const deleteSavePoint = (id: string) => request<{ success: boolean }>('DELETE', `/savepoints/${encodeURIComponent(id)}`);
+export interface DailyCopy { id: string; label: string; createdAt: string }
+export const listCopies = () => request<DailyCopy[]>('GET', '/copies');
+/** Keeps a copy of what is saved right now, before something that can't be undone. */
+export const makeCopy = () => request<{ success: boolean }>('POST', '/copies');
+export const restoreDailyCopy = (id: string) => request<{ success: boolean }>('POST', `/copies/${encodeURIComponent(id)}/restore`);

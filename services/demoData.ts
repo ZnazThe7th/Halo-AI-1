@@ -1,7 +1,7 @@
 /** Example data for people trying Halo without an account. */
 import { toLocalDateStr } from '../constants';
 import type { AccountData } from '../shared/merge';
-import { AppointmentStatus, type Appointment, type BonusEntry, type BusinessProfile, type Client, type Expense } from '../types';
+import { AppointmentStatus, type Appointment, type BonusEntry, type BusinessProfile, type Client, type Expense, type TimeEntry } from '../types';
 
 export function demoAccount(): AccountData {
   const today = new Date();
@@ -31,7 +31,11 @@ export function demoAccount(): AccountData {
       { id: 'svc-2', name: 'Guitar Lesson', durationMin: 45, price: 60, description: 'Acoustic & electric guitar', pricePerPerson: false },
       { id: 'svc-3', name: 'Group Workshop', durationMin: 90, price: 40, description: 'Group music workshop', pricePerPerson: true },
       { id: 'svc-4', name: 'Voice Coaching', durationMin: 60, price: 80, description: 'Vocal training & technique', pricePerPerson: false },
-    ]
+    ],
+    taskTypes: [
+      { id: 'task-1', name: 'Lesson planning', rate: 60 },
+      { id: 'task-2', name: 'Email', rate: 45 },
+    ],
   };
 
   const demoClients: Client[] = [
@@ -77,5 +81,14 @@ export function demoAccount(): AccountData {
     { id: 'bon-1', description: 'Tip from Sarah', amount: 20, date: yesterdayStr },
   ];
 
-  return { businessProfile: demoProfile, clients: demoClients, appointments: demoAppointments, expenses: demoExpenses, ratings: [], bonusEntries: demoBonusEntries };
+  const worked = (date: string, start: string, minutes: number): Pick<TimeEntry, 'date' | 'startedAt' | 'finishedAt'> => {
+    const from = new Date(`${date}T${start}`);
+    return { date, startedAt: from.toISOString(), finishedAt: new Date(from.getTime() + minutes * 60_000).toISOString() };
+  };
+  const demoTasks: TimeEntry[] = [
+    { id: 'work-1', taskTypeId: 'task-1', task: 'Lesson planning', rate: 60, client: 'Emily Park', ...worked(twoDaysAgoStr, '08:00', 50) },
+    { id: 'work-2', taskTypeId: 'task-2', task: 'Email', rate: 45, personal: true, ...worked(yesterdayStr, '08:30', 20) },
+  ];
+
+  return { businessProfile: demoProfile, clients: demoClients, appointments: demoAppointments, expenses: demoExpenses, ratings: [], bonusEntries: demoBonusEntries, timeEntries: demoTasks };
 }

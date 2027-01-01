@@ -4,7 +4,7 @@
  * - Saves say which revision they were based on. If the server moved on, the changes are merged.
  * - The last copy, with any unsaved work, stays on the device so Halo opens without a connection.
  */
-import { LISTS, mergeAccount, same, type AccountData } from '../shared/merge';
+import { hasLists, LISTS, mergeAccount, same, type AccountData } from '../shared/merge';
 
 export type SyncStatus = 'loading' | 'saved' | 'saving' | 'offline' | 'load-failed' | 'signed-out';
 export type LoadResult = { kind: 'unchanged' } | { kind: 'ok'; revision: number; data: AccountData } | { kind: 'failed' } | { kind: 'signed-out' };
@@ -150,8 +150,9 @@ export class AccountSync {
   private readCopy(): Copy | null {
     try {
       const c = JSON.parse(this.o.storage.getItem(this.copyKey) ?? 'null') as Copy | null;
-      const valid = (d: AccountData | undefined) => !!d && LISTS.every((l) => Array.isArray(d[l]));
-      return c && Number.isInteger(c.revision) && valid(c.base) && valid(c.local) ? c : null;
+      if (!c || !Number.isInteger(c.revision) || !c.base || !c.local || !hasLists(c.base) || !hasLists(c.local)) return null;
+      const whole = (d: AccountData) => ({ ...Object.fromEntries(LISTS.map((l) => [l, []])), ...d });
+      return { ...c, base: whole(c.base), local: whole(c.local) };
     } catch { return null; }
   }
 }

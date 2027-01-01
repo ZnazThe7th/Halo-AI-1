@@ -1,15 +1,24 @@
 
 import React, { useState, useMemo } from 'react';
-import { Appointment, AppointmentStatus, BusinessProfile, Expense, BonusEntry } from '../types';
+import { Appointment, AppointmentStatus, BusinessProfile, Expense, BonusEntry, Client, TimeEntry } from '../types';
 import { DollarSign, TrendingUp, PieChart, Plus, Trash2, Calculator, Briefcase, Download, FileText, CheckSquare, Square, Printer, Target, Edit3, RotateCcw, Gift, Save, X } from 'lucide-react';
 import { toLocalDateStr } from '../constants';
-import { DEDUCTIBLE_CATEGORIES, appointmentPrice, earnings } from '../shared/money';
+import { DEDUCTIBLE_CATEGORIES, SIDES, appointmentPrice, earnings, onSide, type Side } from '../shared/money';
+import { financialReport } from '../shared/report';
+import { durationText, isRunning, minutesWorked, taskPay } from '../shared/tasks';
+import Segments from './Segments';
+import { EditTask } from './TaskForms';
 
 interface MyBusinessViewProps {
   business: BusinessProfile;
   appointments: Appointment[];
   expenses: Expense[];
   bonusEntries: BonusEntry[];
+  timeEntries: TimeEntry[];
+  clients: Client[];
+  onSaveTask: (entry: TimeEntry) => void;
+  onRemoveTask: (id: string) => void;
+  onUpdateExpense: (expense: Expense) => void;
   onAddExpense: (expense: Expense) => void;
   onDeleteExpense: (id: string) => void;
   // Prop to update business profile (for goal setting)
@@ -26,9 +35,14 @@ interface MyBusinessViewProps {
 
 const MyBusinessView: React.FC<MyBusinessViewProps> = ({ 
   business, 
-  appointments, 
-  expenses,
-  bonusEntries,
+  appointments: allAppointments, 
+  expenses: allExpenses,
+  bonusEntries: allBonusEntries,
+  timeEntries: allTimeEntries,
+  clients,
+  onSaveTask,
+  onRemoveTask,
+  onUpdateExpense,
   onAddExpense,
   onDeleteExpense,
   onUpdateBusiness,
@@ -38,6 +52,14 @@ const MyBusinessView: React.FC<MyBusinessViewProps> = ({
   onUpdateBonus,
   onDeleteBonus
 }) => {
+  // Whose money is shown. The goal at the top always counts everything.
+  const [side, setSide] = useState<Side>('Everything');
+  const everything = { appointments: allAppointments, bonusEntries: allBonusEntries || [], expenses: allExpenses, timeEntries: allTimeEntries };
+  const money = useMemo(() => onSide(side, everything), [side, allAppointments, allBonusEntries, allExpenses, allTimeEntries]);
+  const { appointments, bonusEntries, expenses } = money;
+  const tasks = money.timeEntries.filter(t => !isRunning(t)).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+  const [editingTask, setEditingTask] = useState<TimeEntry | null>(null);
+
   const [newExpense, setNewExpense] = useState<Partial<Expense>>({
     name: '',
     amount: 0,
@@ -71,11 +93,12 @@ const MyBusinessView: React.FC<MyBusinessViewProps> = ({
 
   const getAppointmentPrice = (appt: Appointment) => appointmentPrice(appt, business.services);
   const {
-    gross: grossRevenue, month: monthRevenue, net: netEarnings, tax: estimatedTax, expenses: totalExpenses, writeOffs: totalWriteOffs, bonuses: bonusTotal,
+    gross: grossRevenue, net: netEarnings, tax: estimatedTax, expenses: totalExpenses, writeOffs: totalWriteOffs, bonuses: bonusTotal,
   } = useMemo(
-    () => earnings({ business, appointments, bonusEntries: bonusEntries || [], expenses, today: toLocalDateStr(), deductible: deductibleCategories }),
-    [business, appointments, bonusEntries, expenses, deductibleCategories]
+    () => earnings({ business, ...money, today: toLocalDateStr(), deductible: deductibleCategories }),
+    [business, money, deductibleCategories]
   );
+  const monthRevenue = earnings({ business, ...everything, today: toLocalDateStr() }).month;
   const goalProgress = Math.min(100, (monthRevenue / (business.monthlyRevenueGoal || 1)) * 100);
 
   const handleSaveExpense = () => {
@@ -86,7 +109,8 @@ const MyBusinessView: React.FC<MyBusinessViewProps> = ({
       name: newExpense.name,
       amount: Number(newExpense.amount),
       date: toLocalDateStr(),
-      category: newExpense.category as any || 'Other'
+      category: newExpense.category as any || 'Other',
+      personal: side === 'Personal' || undefined
     };
 
     onAddExpense(expense);
@@ -133,47 +157,8 @@ const MyBusinessView: React.FC<MyBusinessViewProps> = ({
   }
 
   const handleDownloadExcel = () => {
-      const incomeRows = appointments
-        .filter(a => a.status === AppointmentStatus.COMPLETED)
-        .map(a => {
-            const service = business.services.find(s => s.id === a.serviceId);
-            const price = getAppointmentPrice(a);
-            return ['Income', a.date, `Client: ${a.clientName}`, service?.name || 'Service', price];
-        });
+      const csvContent = financialReport({ ...money, business, today: toLocalDateStr(), deductible: deductibleCategories });
 
-      const bonusRows = (bonusEntries || []).map(b => {
-          return ['Bonus', b.date, b.description, 'Bonus Income', b.amount];
-      });
-
-      const expenseRows = expenses.map(e => {
-          return ['Expense', e.date, e.name, e.category, -e.amount];
-      });
-
-      const allRows = [...incomeRows, ...bonusRows, ...expenseRows].sort((a, b) => new Date(a[1] as string).getTime() - new Date(b[1] as string).getTime());
-
-      // Add Financial Summary Section at the top
-      const summaryRows = [
-          ['', '', '', '', ''],
-          ['FINANCIAL SUMMARY', '', '', '', ''],
-          ['Gross Revenue', '', '', '', grossRevenue.toFixed(2)],
-          ['Total Expenses', '', '', '', -totalExpenses.toFixed(2)],
-          ['Estimated Tax', '', '', '', -estimatedTax.toFixed(2)],
-          ['Net Earnings', '', '', '', netEarnings.toFixed(2)],
-          ['', '', '', '', ''],
-          ['TRANSACTION DETAILS', '', '', '', ''],
-      ];
-
-      // 1. Prepare Headers
-      const headers = ['Type', 'Date', 'Description', 'Category/Service', 'Amount'];
-
-      // 2. Convert to CSV string
-      const csvContent = [
-          ...summaryRows.map(row => row.join(',')),
-          headers.join(','),
-          ...allRows.map(row => row.join(','))
-      ].join('\n');
-
-      // 3. Trigger Download
       const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
       const link = document.createElement('a');
       const url = URL.createObjectURL(blob);
@@ -277,6 +262,8 @@ const MyBusinessView: React.FC<MyBusinessViewProps> = ({
          </div>
       </div>
 
+      <div className="mb-6 max-w-md"><Segments wide label="Whose money" options={SIDES} value={side} onChange={setSide} /></div>
+
       {/* Financial Cards */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-12">
         <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-6 group hover:border-zinc-300 dark:hover:border-zinc-700 transition-all">
@@ -285,7 +272,7 @@ const MyBusinessView: React.FC<MyBusinessViewProps> = ({
               <DollarSign className="w-5 h-5 text-zinc-900 dark:text-white" />
            </div>
            <p className="text-3xl font-mono font-bold text-zinc-900 dark:text-white">${grossRevenue.toFixed(2)}</p>
-           <p className="text-[10px] text-zinc-500 mt-2 uppercase">From {appointments.filter(a => a.status === AppointmentStatus.COMPLETED).length} Completed Services</p>
+           <p className="text-[10px] text-zinc-500 mt-2 uppercase">From {appointments.filter(a => a.status === AppointmentStatus.COMPLETED).length} Completed Services and {tasks.length} Tasks</p>
         </div>
 
         <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-6 group hover:border-red-300 dark:hover:border-red-900 transition-all">
@@ -483,6 +470,26 @@ const MyBusinessView: React.FC<MyBusinessViewProps> = ({
                         })
                     }
 
+                    {/* Finished tasks */}
+                    {tasks.map(t => (
+                        <tr key={`task-${t.id}`} className="hover:bg-zinc-100/50 dark:hover:bg-zinc-800/50 transition-colors">
+                            <td className="p-4">
+                                <span className="bg-zinc-100 dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 px-2 py-1 text-xs uppercase font-bold tracking-wider rounded-sm">Task</span>
+                            </td>
+                            <td className="p-4 text-sm text-zinc-500 font-mono">{t.date}</td>
+                            <td className="p-4">
+                                <p className="font-bold text-zinc-900 dark:text-white text-sm">{t.task}</p>
+                                <p className="text-zinc-500 text-xs">{[t.client, durationText(minutesWorked(t)), t.personal ? 'Personal' : 'Firm'].filter(Boolean).join(', ')}</p>
+                            </td>
+                            <td className="p-4 text-right font-mono font-bold text-emerald-800 dark:text-emerald-500 text-sm">${taskPay(t).toFixed(2)}</td>
+                            <td className="p-4 text-right">
+                                <button onClick={() => setEditingTask(t)} aria-label={`Edit ${t.task}, ${t.date}`} title="Edit task" className="text-zinc-600 hover:text-orange-700 dark:hover:text-orange-500 transition-colors p-1">
+                                    <Edit3 className="w-4 h-4" />
+                                </button>
+                            </td>
+                        </tr>
+                    ))}
+
                     {/* Bonus Entries */}
                     {(bonusEntries || [])
                         .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
@@ -561,10 +568,10 @@ const MyBusinessView: React.FC<MyBusinessViewProps> = ({
                     }
 
                     {/* Empty State */}
-                    {appointments.filter(a => a.status === AppointmentStatus.COMPLETED).length === 0 && (bonusEntries || []).length === 0 && (
+                    {appointments.filter(a => a.status === AppointmentStatus.COMPLETED).length === 0 && (bonusEntries || []).length === 0 && tasks.length === 0 && (
                         <tr>
                             <td colSpan={5} className="p-8 text-center text-zinc-500 uppercase tracking-widest text-sm">
-                                No revenue recorded yet. Complete appointments or add bonus money to see entries here.
+                                No revenue recorded yet. Finish tasks, complete appointments or add bonus money to see entries here.
                             </td>
                         </tr>
                     )}
@@ -572,10 +579,10 @@ const MyBusinessView: React.FC<MyBusinessViewProps> = ({
             </table>
 
             {/* Revenue Log Footer */}
-            {(appointments.filter(a => a.status === AppointmentStatus.COMPLETED).length > 0 || (bonusEntries || []).length > 0) && (
+            {(appointments.filter(a => a.status === AppointmentStatus.COMPLETED).length > 0 || (bonusEntries || []).length > 0 || tasks.length > 0) && (
                 <div className="border-t border-zinc-300 dark:border-zinc-700 px-4 py-3 bg-zinc-50 dark:bg-black flex justify-between items-center">
                     <span className="text-xs text-zinc-500 uppercase tracking-widest">
-                        {appointments.filter(a => a.status === AppointmentStatus.COMPLETED).length} services + {(bonusEntries || []).length} bonuses
+                        {appointments.filter(a => a.status === AppointmentStatus.COMPLETED).length} services + {tasks.length} tasks + {(bonusEntries || []).length} bonuses
                     </span>
                     <span className="font-mono font-bold text-zinc-900 dark:text-white text-lg">
                         Total: ${grossRevenue.toFixed(2)}
@@ -600,6 +607,7 @@ const MyBusinessView: React.FC<MyBusinessViewProps> = ({
                             <th className="p-4 text-xs font-bold uppercase tracking-widest text-zinc-500">Item</th>
                             <th className="p-4 text-xs font-bold uppercase tracking-widest text-zinc-500">Category</th>
                             <th className="p-4 text-xs font-bold uppercase tracking-widest text-zinc-500">Date</th>
+                            <th className="p-4 text-xs font-bold uppercase tracking-widest text-zinc-500">For</th>
                             <th className="p-4 text-xs font-bold uppercase tracking-widest text-zinc-500 text-right">Amount</th>
                             <th className="p-4 text-xs font-bold uppercase tracking-widest text-zinc-500"></th>
                         </tr>
@@ -614,6 +622,14 @@ const MyBusinessView: React.FC<MyBusinessViewProps> = ({
                                     </span>
                                 </td>
                                 <td className="p-4 text-sm text-zinc-500 font-mono">{exp.date}</td>
+                                <td className="p-4">
+                                    <button
+                                        onClick={() => onUpdateExpense({ ...exp, personal: exp.personal ? undefined : true })}
+                                        aria-label={exp.personal ? `${exp.name} is personal. Make it the firm's` : `${exp.name} is the firm's. Make it personal`}
+                                        title={exp.personal ? "Make it the firm's" : 'Make it personal'}
+                                        className="btn btn-quiet btn-small"
+                                    >{exp.personal ? 'Personal' : 'Firm'}</button>
+                                </td>
                                 <td className="p-4 text-sm text-zinc-900 dark:text-white font-mono font-bold text-right">${exp.amount.toFixed(2)}</td>
                                 <td className="p-4 text-right">
                                     <button onClick={() => onDeleteExpense(exp.id)} className="text-zinc-600 hover:text-red-700 dark:hover:text-red-500 transition-colors">
@@ -623,7 +639,7 @@ const MyBusinessView: React.FC<MyBusinessViewProps> = ({
                             </tr>
                         )) : (
                             <tr>
-                                <td colSpan={5} className="p-8 text-center text-zinc-500 uppercase tracking-widest text-sm">
+                                <td colSpan={6} className="p-8 text-center text-zinc-500 uppercase tracking-widest text-sm">
                                     No expenses recorded yet.
                                 </td>
                             </tr>
@@ -658,6 +674,7 @@ const MyBusinessView: React.FC<MyBusinessViewProps> = ({
                             type="number" 
                             min="0"
                             placeholder="0.00"
+                            aria-label="Expense amount"
                             className="w-full bg-zinc-50 dark:bg-black border border-zinc-300 dark:border-zinc-700 p-3 text-zinc-900 dark:text-white focus:border-orange-600 outline-none font-mono"
                             value={newExpense.amount}
                             onChange={e => setNewExpense({...newExpense, amount: parseFloat(e.target.value)})}
@@ -678,6 +695,7 @@ const MyBusinessView: React.FC<MyBusinessViewProps> = ({
                     </div>
                 </div>
 
+                <p className="text-sm text-zinc-500">{side === 'Personal' ? 'This will be a personal expense.' : "This will be the firm's. You can change it in the log."}</p>
                 <button 
                     onClick={handleSaveExpense}
                     className="w-full mt-4 bg-white text-black py-3 font-bold uppercase tracking-widest hover:bg-zinc-200 transition-colors"
@@ -688,6 +706,13 @@ const MyBusinessView: React.FC<MyBusinessViewProps> = ({
         </div>
 
       </div>
+
+      {editingTask && (
+        <EditTask
+          entry={editingTask} types={business.taskTypes ?? []} clients={clients} running={allTimeEntries.find(isRunning)}
+          onSave={(t) => { onSaveTask(t); setEditingTask(null); }} onRemove={(id) => { onRemoveTask(id); setEditingTask(null); }} onClose={() => setEditingTask(null)}
+        />
+      )}
 
       {/* Tax Setup Modal */}
       {isTaxModalOpen && (

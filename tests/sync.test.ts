@@ -183,3 +183,15 @@ test('signing out leaves nothing on the device', async () => {
   sync.forget();
   expect(store.getItem('halo_copy_me')).toBeNull();
 });
+
+test('unsaved work kept by the version before the task clock is not lost', async () => {
+  const s = server(account({ clients: [c('a')], timeEntries: [{ id: 'task' }] }) as any);
+  const store = storage();
+  const old = (ids: string[]) => { const { timeEntries: _new, ...rest } = withClients(...ids); return rest; };
+  store.setItem('halo_copy_me', JSON.stringify({ revision: 1, base: old(['a']), local: old(['a', 'offline']) }));
+  const { sync } = start(s, store);
+  await sync.load();
+  await vi.advanceTimersByTimeAsync(1100);
+  expect(names(s.data)).toEqual(['a', 'offline']);
+  expect(s.data.timeEntries).toEqual([{ id: 'task' }]);
+});

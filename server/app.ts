@@ -1,15 +1,15 @@
 /** The Halo API. Runs the same way on Vercel (api/index.ts) and locally (backend/server.ts). */
 import cookieParser from 'cookie-parser';
 import express from 'express';
-import { LISTS, type AccountData } from '../shared/merge.js';
+import { hasLists, type AccountData } from '../shared/merge.js';
 import { aiFromEnv, aiRoutes, type Complete } from './ai.js';
 import { authRoutes, currentEmail } from './auth.js';
+import { copyRoutes, keepDailyCopy } from './copies.js';
 import { Db } from './db.js';
 import { mailerFromEnv, type SendMail } from './email.js';
 import { errorHandler, HttpError, route } from './http.js';
 import { lookRoutes } from './look.js';
 import { publicRoutes } from './public.js';
-import { savepointRoutes } from './savepoints.js';
 
 export interface Options { now?: () => Date; sendMail?: SendMail | null; complete?: Complete | null }
 
@@ -28,12 +28,12 @@ export function createApp(options: Options = {}): express.Express {
 
   app.disable('x-powered-by');
   app.use('/api/public', express.json({ limit: '50kb' }));
-  app.use(express.json({ limit: '10mb' })); // Save points hold a whole account
+  app.use(express.json({ limit: '10mb' })); // A save holds the whole account
   app.use(cookieParser());
 
   authRoutes(app, deps);
   publicRoutes(app, deps);
-  savepointRoutes(app, deps);
+  copyRoutes(app, deps);
   lookRoutes(app, deps);
   aiRoutes(app, deps);
 
@@ -53,7 +53,8 @@ export function createApp(options: Options = {}): express.Express {
     const { revision, ...body } = req.body ?? {};
     if (!Number.isInteger(revision)) throw new HttpError(428, 'Halo has been updated. Please refresh the page.');
     const profile = body.businessProfile;
-    if (!profile || typeof profile !== 'object' || Array.isArray(profile) || !LISTS.every((l) => Array.isArray(body[l]))) throw new HttpError(400, 'Incomplete data, so nothing was saved.');
+    if (!profile || typeof profile !== 'object' || Array.isArray(profile) || !hasLists(body)) throw new HttpError(400, 'Incomplete data, so nothing was saved.');
+    await keepDailyCopy(deps, email, profile.timezone);
     const saved = await deps.db().saveAccount(email, revision, body as AccountData);
     if (saved === null) throw new HttpError(409, 'Your data changed somewhere else.', { current: await deps.db().account({ email }) });
     res.json({ revision: saved });

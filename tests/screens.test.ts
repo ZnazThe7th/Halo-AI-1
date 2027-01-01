@@ -18,15 +18,18 @@ const busyDay = () => [
   visit('p', 'Past Pat', '10:00', { date: '2027-01-04' }), visit('w', 'Weekly Wes', '14:00', { date: '2026-12-30', recurrence: { frequency: 'WEEKLY', interval: 1 } }),
 ];
 
-/** `only` limits the accessibility check to one part, such as an open menu that blocks everything behind it. */
-async function check(page: Page, name: string, only = 'html') {
+/**
+ * `only` limits the accessibility check to one part, such as an open menu that blocks everything behind it.
+ * `within` limits every check, for new parts of the older screens.
+ */
+async function check(page: Page, name: string, only = 'html', within?: string) {
   await page.clock.runFor(1000);
   // Colours are only right once movement has finished
   await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().endTime !== Infinity).map((a) => a.finished.catch(() => null))));
   const axe = await new AxeBuilder({ page: page as never }).include(only).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
-  const found = await page.evaluate(() => {
+  const found = await page.evaluate((part) => {
     const seen = (e: Element) => { const r = e.getBoundingClientRect(); return e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && r.width > 1 && r.height > 1; };
-    const scope = document.querySelector('dialog[open]') ?? document.body;
+    const scope = document.querySelector('dialog[open]') ?? document.querySelector(part ?? 'body')!;
     const words = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
     const small: string[] = [];
     while (words.nextNode()) {
@@ -38,7 +41,7 @@ async function check(page: Page, name: string, only = 'html') {
       .filter((t) => t.h < 44 || t.w < 44);
     const zooms = [...scope.querySelectorAll('input:not([type=radio]):not([type=checkbox]),select,textarea')].filter((e) => seen(e) && parseFloat(getComputedStyle(e).fontSize) < 16).length;
     return { small, tiny, zooms, overflow: Math.max(0, document.documentElement.scrollWidth - innerWidth) };
-  });
+  }, within);
   expect({ name, axe: axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html.slice(0, 120)).join(' | ')}`), ...found })
     .toEqual({ name, axe: [], small: [], tiny: [], zooms: 0, overflow: 0 });
 }
@@ -110,6 +113,45 @@ for (const phone of [true, false]) {
       await page.getByRole('dialog').getByLabel('Repeats').check();
       await check(page, 'add');
     }, 60_000);
+
+    test.concurrent(`the task clock on a ${where}, ${themePreference}`, async () => {
+      const at = (time: string) => new Date(`2027-01-05T${time}:00`).toISOString();
+      const done = (id: string, task: string, start: string, finish?: string) => ({ id, taskTypeId: id, task, rate: 612.5, client: 'Featherstonehaugh-Cholmondeley against Worcestershire', date: '2027-01-05', startedAt: at(start), finishedAt: finish && at(finish) });
+      const owner = await site.newOwner(
+        { appointments: busyDay(), timeEntries: [done('1', 'Email', '08:00', '08:50'), done('2', 'Reading through the disclosure bundle', '09:00', '09:10'), done('3', 'Call', '09:20', '09:25'), done('4', 'Filing', '09:30', '09:31'), done('5', 'Drafting correspondence', '09:40')] },
+        { timezone, themePreference, taskTypes: [{ id: '1', name: 'Email', rate: 600 }, { id: '2', name: 'Reading through the disclosure bundle', rate: 1250.5 }] });
+      const page = await site.open('/', { phone, at: NOW });
+      await site.signIn(page, owner.email);
+      const clock = page.getByRole('region', { name: 'Task clock' });
+      await clock.getByText('so far').waitFor();
+      await clock.getByRole('button', { name: 'Show all 4' }).click();
+      await check(page, 'running');
+      await clock.getByRole('button', { name: 'Switch task' }).click();
+      await page.getByRole('dialog').locator('label', { has: page.getByRole('radio', { name: 'New task' }) }).click();
+      await page.getByRole('dialog').getByRole('button', { name: 'Start', exact: true }).click();
+      await page.getByRole('alert').waitFor();
+      await check(page, 'start a task');
+      await page.keyboard.press('Escape');
+      await clock.getByRole('button', { name: /^Email/ }).click();
+      await check(page, 'edit a task');
+      await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+      await check(page, 'delete a task');
+      await page.keyboard.press('Escape');
+      await clock.getByRole('button', { name: 'Finish Drafting correspondence' }).click();
+      await clock.getByRole('button', { name: 'Start task' }).waitFor();
+      await check(page, 'not running');
+      await page.clock.runFor(1500); // Saved, so a copy of today can be made
+      await site.halo.call('POST', '/api/copies', { cookie: owner.cookie });
+      await goTo(page, 'Settings');
+      await page.locator('#daily-copies').getByRole('button').first().waitFor();
+      await check(page, 'task rates', '#task-rates', '#task-rates');
+      await check(page, 'daily copies', '#daily-copies', '#daily-copies');
+      await page.locator('#daily-copies').getByRole('button').first().click();
+      await check(page, 'restore');
+      await page.keyboard.press('Escape');
+      await page.locator('#task-rates').getByRole('button', { name: 'Edit Email' }).click();
+      await check(page, 'edit a rate');
+    }, 60_000);
   }
 }
 
@@ -117,7 +159,7 @@ test.concurrent('the phone menu works from every screen', async ({ expect }) => 
   const owner = await site.newOwner({ appointments: busyDay(), expenses: [{ id: 'x', name: 'Replacement piano strings', amount: 1234.56, category: 'Supplies', date: '2027-01-04' }] });
   const page = await site.open('/', { phone: true, at: NOW });
   await site.signIn(page, owner.email);
-  for (const name of ['Clients', 'Calendar', 'Business', 'Saves', 'Settings', 'Today']) {
+  for (const name of ['Clients', 'Calendar', 'Business', 'Settings', 'Today']) {
     const button = page.getByRole('navigation').getByRole('button', { name, exact: true });
     await button.click({ timeout: 3000 });
     await expect.poll(() => button.getAttribute('aria-current')).toBe('page');

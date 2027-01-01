@@ -89,7 +89,7 @@ export function generateEarningsResetEmailHTML(
           <td style="padding: 8px; border-bottom: 1px solid #eee; text-align: right; font-weight: bold;">$${item.amount.toFixed(2)}</td>
         </tr>
       `).join('')
-    : '<tr><td colspan="5" style="padding: 8px; text-align: center; color: #999;">No appointments to clear</td></tr>';
+    : '<tr><td colspan="5" style="padding: 8px; text-align: center; color: #999;">No work to clear</td></tr>';
 
   const expenseRows = expenses.length > 0
     ? expenses.map(item => `
@@ -142,7 +142,7 @@ export function generateEarningsResetEmailHTML(
             <div class="section-title">📊 Summary of Cleared Data</div>
             <div class="stats-grid">
               <div class="stat-card">
-                <div class="stat-label">Total Appointments</div>
+                <div class="stat-label">Appointments and Tasks</div>
                 <div class="stat-value">${totalAppointments}</div>
               </div>
               <div class="stat-card">
@@ -160,16 +160,16 @@ export function generateEarningsResetEmailHTML(
             </div>
           </div>
 
-          <!-- Cleared Appointments -->
+          <!-- Cleared work -->
           <div class="section">
-            <div class="section-title">✅ Cleared Appointments</div>
+            <div class="section-title">✅ Cleared Appointments and Tasks</div>
             <table>
               <thead>
                 <tr>
                   <th>Date</th>
                   <th>Time</th>
                   <th>Client</th>
-                  <th>Service</th>
+                  <th>Service or task</th>
                   <th style="text-align: right;">Amount</th>
                 </tr>
               </thead>

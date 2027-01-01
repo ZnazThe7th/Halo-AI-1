@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect, useMemo, useTransition, useCallback, useRef } from 'react';
-import { ViewState, Client, BusinessProfile, Appointment, Expense, ClientRating, AppointmentStatus, BonusEntry } from './types';
+import { ViewState, Client, BusinessProfile, Appointment, Expense, ClientRating, AppointmentStatus, BonusEntry, TimeEntry } from './types';
 import Dashboard from './components/Dashboard';
 import BookingForm, { type BookingSource } from './components/BookingForm';
 import ClientProfile from './components/ClientProfile';
@@ -8,7 +8,6 @@ import CalendarView from './components/CalendarView';
 import SettingsView from './components/SettingsView';
 import ClientList from './components/ClientList';
 import MyBusinessView from './components/MyBusinessView';
-import SavePointsView from './components/SavePointsView';
 import LoginView from './components/LoginView';
 import OnboardingTutorial from './components/OnboardingTutorial';
 import AIChatPanel from './components/AIChatPanel'; // Import Chat Panel
@@ -21,13 +20,13 @@ import { useAccount } from './services/useAccount';
 import { useApplyLook, useLook } from './services/useLook';
 import { demoAccount } from './services/demoData';
 import { onlineBooking } from './services/onlineBooking';
-import { AppSnapshot } from './services/snapshotMigration';
-import { createBookingLink, requestRating } from './services/apiService';
+import { createBookingLink, makeCopy, requestRating, restoreDailyCopy } from './services/apiService';
 import { addBooking, publicBusiness } from './shared/booking';
 import { DEFAULT_LOOK, paletteFor } from './shared/look';
 import { appointmentPrice, earnings } from './shared/money';
+import { durationText, finishTask, isRunning, minutesWorked, startTask, taskPay, timesOf, type NewTask } from './shared/tasks';
 import { appointmentsOn, availableSlots, openDays } from './shared/scheduling';
-import { LayoutDashboard, Users, Calendar as CalendarIcon, Settings, Briefcase, Sparkles, Globe, LogOut, HardDrive, BookOpen } from 'lucide-react';
+import { LayoutDashboard, Users, Calendar as CalendarIcon, Settings, Briefcase, Sparkles, Globe, LogOut, BookOpen } from 'lucide-react';
 import { toLocalDateStr } from './constants';
 
 /** `short` is for the phone's bar, where six labels share one row. */
@@ -36,7 +35,6 @@ const SCREENS = [
   { view: ViewState.CLIENTS, name: 'Clients', icon: Users },
   { view: ViewState.CALENDAR, name: 'Calendar', icon: CalendarIcon },
   { view: ViewState.MY_BUSINESS, name: 'My Business', short: 'Business', icon: Briefcase },
-  { view: ViewState.SAVE_POINTS, name: 'Save Points', short: 'Saves', icon: HardDrive },
   { view: ViewState.SETTINGS, name: 'Settings', icon: Settings },
 ];
 
@@ -60,7 +58,7 @@ const App: React.FC = () => {
   // App State
   const {
     businessProfile, setBusinessProfile, clients, setClients, appointments, setAppointments, expenses, setExpenses,
-    ratings, setRatings, bonusEntries, setBonusEntries, setAll, status, newProfile, sync,
+    ratings, setRatings, bonusEntries, setBonusEntries, timeEntries, setTimeEntries, setAll, status, newProfile, sync,
   } = useAccount(email);
   const [isDemoMode, setIsDemoMode] = useState(false);
   const [notice, setNotice] = useState<NoticeContent | null>(null);
@@ -223,6 +221,10 @@ const App: React.FC = () => {
     setExpenses(prev => [...prev, newExpense]);
   };
 
+  const handleUpdateExpense = (updated: Expense) => {
+    setExpenses(prev => prev.map(e => e.id === updated.id ? updated : e));
+  };
+
   const handleDeleteExpense = (id: string) => {
     setExpenses(prev => prev.filter(e => e.id !== id));
   };
@@ -239,6 +241,18 @@ const App: React.FC = () => {
     setBonusEntries(prev => prev.filter(b => b.id !== id));
   };
 
+  const handleSaveTask = (entry: TimeEntry) => setTimeEntries(prev => prev.map(e => e.id === entry.id ? entry : e));
+  const taskActions = {
+    start: (task: NewTask) => {
+      const known = businessProfile.taskTypes ?? [];
+      if (!known.some(t => t.id === task.type.id)) setBusinessProfile({ ...businessProfile, taskTypes: [...known, task.type] });
+      setTimeEntries(startTask(timeEntries, { ...task, roundUp: businessProfile.roundUpTasks }, new Date()));
+    },
+    finish: (entry: TimeEntry) => handleSaveTask(finishTask(entry, new Date())),
+    save: handleSaveTask,
+    remove: (id: string) => setTimeEntries(prev => prev.filter(e => e.id !== id)),
+  };
+
   // Let people without an account explore the app
   const loadDemoData = () => {
     setAll(demoAccount());
@@ -253,22 +267,22 @@ const App: React.FC = () => {
     navigateTo(ViewState.DASHBOARD);
   };
 
-  // Restore from a Save Point snapshot — replaces entire local state
-  const handleRestoreSnapshot = (snapshot: AppSnapshot) => {
-    if (snapshot.businessProfile) setBusinessProfile(snapshot.businessProfile);
-    setClients(snapshot.clients || []);
-    setAppointments(snapshot.appointments || []);
-    setExpenses(snapshot.expenses || []);
-    setRatings(snapshot.ratings || []);
-    setBonusEntries(snapshot.bonusEntries || []);
-    // State will auto-save to backend via the debounced useEffect
+  /** Goes back to a daily copy. Resolves to what went wrong, if anything. */
+  const handleRestoreCopy = async (id: string): Promise<string | undefined> => {
+    if (!await sync.current?.flush()) return "Halo can't be reached right now, so nothing was changed. Try again when you're back online.";
+    const { error } = await restoreDailyCopy(id);
+    if (error) return error;
+    await sync.current?.refresh();
+    setNotice({ text: 'Restored. To undo it, restore the newest copy.' });
   };
 
   const handleResetEarnings = async () => {
-    if (!confirm('Reset all earnings? This removes every completed appointment, expense and bonus. Halo will email you a summary first.')) return;
+    if (!confirm('Reset all earnings? This removes every completed appointment, finished task, expense and bonus.')) return;
 
+    const kept = !!await sync.current?.flush() && !(await makeCopy()).error;
     const completed = appointments.filter(a => a.status === AppointmentStatus.COMPLETED);
-    const totals = earnings({ business: businessProfile, appointments, bonusEntries, expenses, today: toLocalDateStr() });
+    const finished = timeEntries.filter(t => !isRunning(t));
+    const totals = earnings({ business: businessProfile, appointments, bonusEntries, expenses, timeEntries, today: toLocalDateStr() });
     const { sendEmail, generateEarningsResetEmailHTML } = await import('./services/emailService');
     const emailed = await sendEmail({
       to: businessProfile.email,
@@ -277,27 +291,31 @@ const App: React.FC = () => {
         businessProfile.name,
         businessProfile.ownerName,
         new Date().toLocaleString('en-US', { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
-        completed.length,
+        completed.length + finished.length,
         totals.gross,
         totals.expenses,
         totals.tax,
         totals.net,
-        completed.map(appt => ({
-          date: appt.date,
-          time: appt.time,
-          clientName: appt.clientName || 'Unknown Client',
-          serviceName: businessProfile.services.find(s => s.id === appt.serviceId)?.name || 'Unknown Service',
-          amount: appointmentPrice(appt, businessProfile.services)
-        })),
+        [
+          ...completed.map(appt => ({
+            date: appt.date,
+            time: appt.time,
+            clientName: appt.clientName || 'Unknown Client',
+            serviceName: businessProfile.services.find(s => s.id === appt.serviceId)?.name || 'Unknown Service',
+            amount: appointmentPrice(appt, businessProfile.services)
+          })),
+          ...finished.map(t => ({ date: t.date, time: timesOf(t).start, clientName: t.client ?? '', serviceName: `${t.task}, ${durationText(minutesWorked(t))}`, amount: taskPay(t) })),
+        ],
         expenses.map(({ name, category, amount, date }) => ({ name, category, amount, date }))
       )
     });
-    if (!emailed && !confirm("The summary email couldn't be sent, so you won't have a copy. Reset anyway? Choose Cancel to download your report or create a Save Point first.")) return;
+    if (!kept && !emailed && !confirm("Halo couldn't keep a copy first, so this can't be undone. Reset anyway? Choose Cancel to download your report first.")) return;
 
     setAppointments(prev => prev.filter(a => a.status !== AppointmentStatus.COMPLETED));
+    setTimeEntries(prev => prev.filter(isRunning));
     setExpenses([]);
     setBonusEntries([]);
-    setNotice({ text: emailed ? 'Earnings reset. A summary is in your email.' : 'Earnings reset.' });
+    setNotice({ text: `Earnings reset.${kept ? ' You can bring them back from Settings for 7 days.' : ''}${emailed ? ' A summary is in your email.' : ''}` });
   };
 
   const handleAddRating = (rating: Omit<ClientRating, 'id'>) => {
@@ -358,11 +376,11 @@ const App: React.FC = () => {
     },
     book: async (request) => {
       try {
-        setAll(addBooking({ businessProfile, clients, appointments, expenses, ratings, bonusEntries }, businessProfile, request, new Date()));
+        setAll(addBooking({ businessProfile, clients, appointments, expenses, ratings, bonusEntries, timeEntries }, businessProfile, request, new Date()));
         return {};
       } catch (e) { return { error: (e as Error).message }; }
     },
-  }), [businessProfile, clients, appointments, expenses, ratings, bonusEntries, setAll]);
+  }), [businessProfile, clients, appointments, expenses, ratings, bonusEntries, timeEntries, setAll]);
   const ownerBooking = useMemo(() => (bookingSlug ? onlineBooking(bookingSlug) : null), [bookingSlug]);
 
   // 1. The booking page, as customers see it
@@ -415,18 +433,7 @@ const App: React.FC = () => {
           look={look}
           onChangeLook={ownLook.change}
           lookSaveFailed={ownLook.saveFailed}
-        />;
-
-      case ViewState.SAVE_POINTS:
-        return <SavePointsView
-            businessProfile={businessProfile}
-            clients={clients}
-            appointments={appointments}
-            expenses={expenses}
-            ratings={ratings}
-            bonusEntries={bonusEntries}
-            onRestore={handleRestoreSnapshot}
-            isAuthenticated={isAuthenticated}
+          onRestoreCopy={handleRestoreCopy}
         />;
 
       case ViewState.MY_BUSINESS:
@@ -435,7 +442,12 @@ const App: React.FC = () => {
             appointments={appointments} 
             expenses={expenses}
             bonusEntries={bonusEntries}
+            timeEntries={timeEntries}
+            clients={clients}
+            onSaveTask={handleSaveTask}
+            onRemoveTask={taskActions.remove}
             onAddExpense={handleAddExpense}
+            onUpdateExpense={handleUpdateExpense}
             onDeleteExpense={handleDeleteExpense}
             onUpdateBusiness={handleUpdateBusiness}
             onResetEarnings={handleResetEarnings}
@@ -477,6 +489,9 @@ const App: React.FC = () => {
             business={businessProfile} 
             appointments={appointments}
             bonusEntries={bonusEntries}
+            timeEntries={timeEntries}
+            clients={clients}
+            tasks={taskActions}
             ratings={ratings}
             onUpdateAppointment={handleUpdateAppointment}
             onAddAppointment={handleAddAppointment}
@@ -565,6 +580,7 @@ const App: React.FC = () => {
         clients={clients}
         appointments={appointments}
         bonusEntries={bonusEntries}
+        timeEntries={timeEntries}
         expenses={expenses}
         onAddClient={handleAddClient}
         onAddAppointment={handleAddAppointment}

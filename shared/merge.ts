@@ -1,5 +1,5 @@
 /** Combines two people's changes to one account, so neither overwrites the other. */
-import type { Appointment, BonusEntry, BusinessProfile, Client, ClientRating, Expense } from '../types.js';
+import type { Appointment, BonusEntry, BusinessProfile, Client, ClientRating, Expense, TimeEntry } from '../types.js';
 
 export interface AccountData {
   businessProfile: BusinessProfile | null;
@@ -8,9 +8,16 @@ export interface AccountData {
   expenses: Expense[];
   ratings: ClientRating[];
   bonusEntries: BonusEntry[];
+  timeEntries: TimeEntry[];
 }
 
-export const LISTS = ['clients', 'appointments', 'expenses', 'ratings', 'bonusEntries'] as const;
+export const LISTS = ['clients', 'appointments', 'expenses', 'ratings', 'bonusEntries', 'timeEntries'] as const;
+
+/** Lists that tabs and device copies from before an update don't have. Missing means unchanged, never emptied. */
+const NEWER: readonly string[] = ['timeEntries'];
+/** Whether every list is there, allowing for data from an older version. */
+export const hasLists = (d: Partial<Record<keyof AccountData, unknown>>): boolean =>
+  LISTS.every((l) => Array.isArray(d[l]) || (d[l] === undefined && NEWER.includes(l)));
 
 export function same(a: unknown, b: unknown): boolean {
   if (a === b) return true;

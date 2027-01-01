@@ -11,7 +11,8 @@ beforeAll(async () => { site = await startSite(); site.halo.setNow(NOW.toISOStri
 afterAll(() => site?.close());
 
 const visit = (id: string, clientName: string, time: string, o: object = {}) => ({ id, clientId: id, clientName, serviceId: 'piano', date: '2027-01-05', time, status: 'CONFIRMED', ...o });
-const day = { appointments: [visit('a', 'Sarah Chen', '09:00'), visit('b', 'Emily Park', '11:00'), visit('c', 'Marcus Johnson', '14:00', { status: 'PENDING' }), visit('d', 'Done Dana', '08:00', { status: 'COMPLETED' })] };
+const day = { appointments: [visit('a', 'Sarah Chen', '09:00'), visit('b', 'Emily Park', '11:00'), visit('c', 'Marcus Johnson', '14:00', { status: 'PENDING' }), visit('d', 'Done Dana', '08:00', { status: 'COMPLETED' })],
+  timeEntries: [['a', '08:00', '08:50'], ['b', '09:00']].map(([id, start, finish]) => ({ id, taskTypeId: 't', task: 'Email', rate: 600, client: 'Smith case', date: '2027-01-05', startedAt: new Date(`2027-01-05T${start}:00`).toISOString(), finishedAt: finish && new Date(`2027-01-05T${finish}:00`).toISOString() })) };
 const openLooks = async (page: Page) => { await goTo(page, 'Settings'); await page.getByRole('button', { name: 'Change your look' }).click(); return page.getByRole('dialog'); };
 const pick = (dialog: ReturnType<Page['getByRole']>, name: string) => dialog.locator('label', { has: dialog.page().getByRole('radio', { name, exact: true }) }).click();
 const pageColor = (page: Page) => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--page').trim());
@@ -178,7 +179,7 @@ for (const color of ['#ffffff', '#fbf3e0', '#fde6ea', '#0c2a1d', '#5b2a86']) {
       const { violations } = await new AxeBuilder({ page: page as never }).withRules(['color-contrast']).analyze();
       for (const n of violations.flatMap((v) => v.nodes)) faint.push(`${where}: ${n.any[0]?.data?.contrastRatio} ${n.any[0]?.data?.fgColor} on ${n.any[0]?.data?.bgColor} ${n.html.slice(0, 110)}`);
     };
-    for (const screen of ['Today', 'Calendar', 'My Business', 'Save Points', 'Settings', 'Clients']) { await goTo(page, screen); await check(screen); }
+    for (const screen of ['Today', 'Calendar', 'My Business', 'Settings', 'Clients']) { await goTo(page, screen); await check(screen); }
     await page.getByRole('button', { name: /add client/i }).first().click(); await check('Add client'); await page.reload();
     await goTo(page, 'Clients'); await page.getByText('View Profile').first().click(); await check('Client profile');
     await goTo(page, 'Settings'); await page.getByText('Edit Profile').click(); await check('Edit profile'); await page.reload();

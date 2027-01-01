@@ -9,14 +9,14 @@ export interface Account extends AccountData { email: string; revision: number }
 interface UserRow {
   email: string; revision: number; business_profile: AccountData['businessProfile'];
   clients: AccountData['clients'] | null; appointments: AccountData['appointments'] | null; expenses: AccountData['expenses'] | null;
-  ratings: AccountData['ratings'] | null; bonus_entries: AccountData['bonusEntries'] | null;
+  ratings: AccountData['ratings'] | null; bonus_entries: AccountData['bonusEntries'] | null; time_entries: AccountData['timeEntries'] | null;
 }
-const ACCOUNT_COLUMNS = 'email,revision,business_profile,clients,appointments,expenses,ratings,bonus_entries';
+const ACCOUNT_COLUMNS = 'email,revision,business_profile,clients,appointments,expenses,ratings,bonus_entries,time_entries';
 const MAX_TRIES = 20;
 
 const toAccount = (r: UserRow): Account => ({
   email: r.email, revision: r.revision, businessProfile: r.business_profile,
-  clients: r.clients ?? [], appointments: r.appointments ?? [], expenses: r.expenses ?? [], ratings: r.ratings ?? [], bonusEntries: r.bonus_entries ?? [],
+  clients: r.clients ?? [], appointments: r.appointments ?? [], expenses: r.expenses ?? [], ratings: r.ratings ?? [], bonusEntries: r.bonus_entries ?? [], timeEntries: r.time_entries ?? [],
 });
 
 export class Db {
@@ -41,11 +41,11 @@ export class Db {
     return row && toAccount(row);
   }
 
-  /** Writes only if nobody else has since `revision`. Returns the new revision, or null if someone has. */
+  /** Writes only if nobody else has since `revision`. Returns the new revision, or null if someone has. A missing list stays as it is. */
   async saveAccount(email: string, revision: number, d: AccountData): Promise<number | null> {
     const { data, error } = await this.client.from('user_data').update({
       business_profile: d.businessProfile, clients: d.clients, appointments: d.appointments, expenses: d.expenses,
-      ratings: d.ratings, bonus_entries: d.bonusEntries, revision: revision + 1, updated_at: new Date().toISOString(),
+      ratings: d.ratings, bonus_entries: d.bonusEntries, time_entries: d.timeEntries, revision: revision + 1, updated_at: new Date().toISOString(),
     }).eq('email', email).eq('revision', revision).select('revision');
     if (error) throw error;
     return data.length ? data[0].revision : null;

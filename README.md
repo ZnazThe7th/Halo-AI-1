@@ -2,7 +2,7 @@
 
 Booking, scheduling, clients and earnings for solo service businesses.
 
-- **Owners** sign in to manage their day, calendar, clients and money.
+- **Owners** sign in to manage their day, calendar, clients and money, and to clock paid tasks.
 - **Customers** book at `/book/<business>` and rate a visit at `/rate/<token>`. Neither needs an account.
 
 ## Run it on your computer
@@ -10,7 +10,7 @@ Booking, scheduling, clients and earnings for solo service businesses.
 You need Node.js 22 and a Supabase project that is **not** your live one.
 
 1. `npm install`
-2. In Supabase > SQL Editor, run `backend/schema.sql`, then `backend/migrations/001_core_journey.sql`.
+2. In Supabase > SQL Editor, run `backend/schema.sql`, then the files in `backend/migrations` in order.
 3. Create `.env.local` with the settings below.
 4. Run `npm run dev:api` in one terminal and `npm run dev` in another, then open http://localhost:3000.
 
@@ -39,6 +39,8 @@ The migration closes the database to the old version, so do these in order:
 1. Add `SUPABASE_SERVICE_ROLE_KEY` and `EMAIL_FROM` in Vercel.
 2. Run `backend/migrations/001_core_journey.sql` in Supabase. It deletes no customer data.
 3. Deploy the new version straight away. Everyone has to sign in again once.
+
+The task clock needs one more step: run `backend/migrations/002_task_clock.sql` before deploying a version that has it. It only adds an empty list, so the version already running is not affected.
 
 ## Where things are
 
