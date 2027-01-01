@@ -35,8 +35,8 @@
 - [x] 8. Booking: real link, real availability, one winner per slot
 - [x] 9. Rating: unguessable single-use link that works on the customer's own device
 - [x] 10. Browser test of the whole journey with separate owner and customer browsers
-- [ ] 11. Critique, reference study and before/after designs. **STOP for approval**
-- [ ] 12. Build the approved designs, then motion
+- [x] 11. Critique, reference study and before/after designs. **STOP for approval**
+- [x] 12. Build the approved designs, then motion
 - [ ] 13. Final proof against every check, including failures
 
 ## Review focus

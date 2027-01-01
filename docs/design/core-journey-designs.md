@@ -1,6 +1,14 @@
 # Core journey: critique and proposed designs
 
-Status: **waiting for approval**. Nothing here is built yet.
+Status: **approved and built**, in an Apple-like style at the owner's request (large clear type, more space, rounded shapes, quiet motion). The approved layouts and the black and orange are unchanged.
+
+What differs from the drawings:
+
+- Shapes are rounder, and related rows sit in one rounded group instead of between lines.
+- Apple devices use their own system font. Everything else uses Inter.
+- Adding and editing use one form on both Today and Calendar. "Blocked" is a type of entry, not a status of a visit.
+- The rating question writes the service in lower case ("How was your piano lesson?") and keeps initials such as "PT".
+- Movement is short and only marks a change. With reduced motion switched on, things fade instead of sliding.
 
 Boards: [Figma, before and after](https://www.figma.com/design/KjMUfbkkL1KzHs2gchqBer?node-id=2-2)
 
@@ -70,6 +78,22 @@ Usability score: **21 out of 40** (Nielsen's ten heuristics, 0 to 4 each). The s
 | Taste Engine, service booking flow | Two-week day strip, time zone note, honest note under the button |
 | Taste Engine, day planner | Current item emphasised, finished items faded |
 
-## Checks on the drawings
+## Measured on the built screens
 
-Contrast passes on every frame, no text is under 12px, every button is at least 44px, and nothing overflows. On a phone, all five appointments end 636px down (the list used to start at about 860px), and the page is 1,527px long instead of 3,542px. These are drawings: the built screens will be measured again.
+Same sample data, time and screen sizes as before.
+
+| | Before | After |
+| --- | --- | --- |
+| Accessibility errors, Today on a phone (elements) | 30 | 0 |
+| Accessibility errors, Calendar on a phone | 15 | 0 |
+| Accessibility errors, booking on a phone, by step | 5 / 2 / 5 | 0 / 0 / 0 |
+| Text under 12px, Today / Calendar on a phone | 22 / 100 | 0 / 0 |
+| Controls under 44px, Today / Calendar on a phone | 22 of 30 / 8 of 15 | 0 / 0 |
+| First appointment on a phone starts at | about 860px | about 170px |
+| Impeccable detector findings, booking / rating / app home | 1 / 1 / 10 | 0 / 0 / 0 |
+
+Lighthouse, simulated mid-range phone, one run each against the built files on a local server with compression: booking 99, rating 99, Today (signed out) 100 for performance, and 100 for accessibility on all three.
+
+Not covered: Clients, My Business, Save Points, Settings and the AI chat were outside this work and still have small text and low contrast. Nothing was tested on a physical phone or in Safari.
+
+`tests/screens.test.ts` keeps these rules in place for booking, rating, Today and Calendar, on a phone and a computer, in dark and light.

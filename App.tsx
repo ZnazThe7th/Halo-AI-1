@@ -529,7 +529,8 @@ const App: React.FC = () => {
             )}
           </div>
         </div>
-        <div className={ownSpacing ? '' : 'p-4 pb-28 lg:p-8 lg:pt-20'}>{renderContent()}</div>
+        {/* My Business has a wide table, which must scroll inside the page and not push the menu aside */}
+        <div className={ownSpacing ? '' : 'overflow-x-auto p-4 pb-28 lg:p-8 lg:pt-20'}>{renderContent()}</div>
       </main>
 
       <nav aria-label="Main" className="glass lg:hidden fixed bottom-0 inset-x-0 z-40 flex px-1 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))]">

@@ -113,4 +113,27 @@ for (const phone of [true, false]) {
   }
 }
 
+test.concurrent('the phone menu works from every screen', async ({ expect }) => {
+  const owner = await site.newOwner({ appointments: busyDay(), expenses: [{ id: 'x', name: 'Replacement piano strings', amount: 1234.56, category: 'Supplies', date: '2027-01-04' }] });
+  const page = await site.open('/', { phone: true, at: NOW });
+  await site.signIn(page, owner.email);
+  for (const name of ['Clients', 'Calendar', 'Business', 'Saves', 'Settings', 'Today']) {
+    const button = page.getByRole('navigation').getByRole('button', { name, exact: true });
+    await button.click({ timeout: 3000 });
+    await expect.poll(() => button.getAttribute('aria-current')).toBe('page');
+    expect({ name, width: await page.evaluate(() => document.documentElement.scrollWidth) }).toEqual({ name, width: 390 });
+  }
+});
+
+test.concurrent('with reduced motion, screens fade instead of moving', async ({ expect }) => {
+  const owner = await site.newOwner();
+  const { body: { slug } } = await site.halo.call('POST', '/api/booking-link', { cookie: owner.cookie });
+  for (const [reducedMotion, animation] of [[false, 'step-in'], [true, 'fade-in']] as const) {
+    const page = await site.open(`/book/${slug}`, { phone: true, at: NOW, reducedMotion });
+    const moving = page.locator('.step-in').first();
+    await moving.waitFor();
+    expect(await moving.evaluate((e) => getComputedStyle(e).animationName)).toBe(animation);
+  }
+});
+
 test('no page crashed along the way', () => { expect(site.problems).toEqual([]); });
