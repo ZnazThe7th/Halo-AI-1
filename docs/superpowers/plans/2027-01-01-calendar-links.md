@@ -20,7 +20,7 @@
 - [x] **4. Server** `backend/migrations/004_calendar_links.sql`, `server/calendar.ts`, `server/public.ts`, `tests/calendar-api.test.ts`
   - `GET /api/calendar`, `POST` and `DELETE /api/calendar/link`, `GET /api/calendar/feed/:token.ics`, `POST /api/calendar/sources`, `POST /api/calendar/sources/:id/check`, `DELETE /api/calendar/sources/:id`, `GET /api/calendar/visits/:id/:date`, `GET /api/public/book/:slug/visits/:id`
 - [x] **5. Screens** `services/useCalendarLinks.ts`, `components/CalendarLinks.tsx`, `components/AddToCalendar.tsx`, `BookingForm`, `visits`, `Dashboard`, `App`, `tests/calendar-screen.test.ts`, `tests/screens.test.ts`
-- [ ] **6. Check** full tests, types, build, screenshots, commit, push. Then ask before the live database change.
+- [x] **6. Check** full tests, types, build, screenshots, commit, push. Then ask before the live database change.
 
 ## Review focus
 
