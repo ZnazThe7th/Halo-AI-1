@@ -4,12 +4,17 @@ import type { Page } from 'playwright-core';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { goTo, startSite, type Site } from './support/browser';
 import { internet, OUTLOOK, OUTLOOK_LINK } from './support/calendars';
+import { assistantFor } from './support/ai';
 import { busyTeam } from './support/team';
 
 const NOW = new Date('2027-01-05T10:20:00'); // A Tuesday morning
 const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+const ai = assistantFor({
+  'move Emily to 2': [{ action: 'moveAppointment', input: { who: 'Emily', toTime: '14:00' } }],
+  'cancel Bartholomew': [{ action: 'cancelAppointment', input: { who: 'Bartholomew' } }],
+});
 let site: Site;
-beforeAll(async () => { site = await startSite({ fetch: internet({ [OUTLOOK_LINK]: OUTLOOK }).fetch }); site.halo.setNow(NOW.toISOString()); });
+beforeAll(async () => { site = await startSite({ fetch: internet({ [OUTLOOK_LINK]: OUTLOOK }).fetch, complete: ai.complete }); site.halo.setNow(NOW.toISOString()); });
 afterAll(() => site?.close());
 
 const visit = (id: string, clientName: string, time: string, o: object = {}) => ({ id, clientId: id, clientName, serviceId: 'piano', date: '2027-01-05', time, status: 'CONFIRMED', ...o });
@@ -239,6 +244,32 @@ for (const phone of [true, false]) {
       const guest = await site.open(invitation, { phone, at: NOW });
       await guest.getByRole('button', { name: 'Sign in or create an account' }).waitFor();
       await check(guest, 'the invitation');
+    }, 60_000);
+  }
+}
+
+for (const phone of [true, false]) {
+  for (const themePreference of ['LIGHT', 'DARK']) {
+    test.concurrent(`the assistant on a ${phone ? 'phone' : 'computer'}, ${themePreference}`, async () => {
+      const owner = await site.newOwner({ appointments: busyDay() }, { timezone, themePreference, workingHours: { start: '09:00', end: '18:00' } });
+      const page = await site.open('/', { phone, at: NOW });
+      await site.signIn(page, owner.email);
+      await page.getByRole('button', { name: "Ask Halo's assistant" }).click();
+      const chat = page.getByRole('dialog', { name: 'Ask Halo' });
+      await chat.getByRole('button', { name: "What's my day like?" }).waitFor();
+      await check(page, 'assistant, empty');
+      const say = async (text: string) => { await chat.getByLabel('Ask or tell Halo something').fill(text); await page.keyboard.press('Enter'); };
+      await say('move Emily to 2');
+      await chat.getByText(/Clashes with Bartholomew/).waitFor();
+      await say('cancel Bartholomew');
+      await chat.getByRole('region', { name: 'Cancel appointment' }).getByRole('button', { name: 'Cancel' }).click();
+      await say('always fail');
+      await chat.getByRole('button', { name: 'Try again' }).waitFor();
+      await check(page, 'assistant, in use');
+      await chat.getByRole('button', { name: 'Close' }).click();
+      await goTo(page, 'Settings');
+      await page.getByRole('switch', { name: 'Hide client names from the AI' }).waitFor();
+      await check(page, 'assistant setting', '#assistant', '#assistant');
     }, 60_000);
   }
 }

@@ -1,0 +1,62 @@
+/** Swaps saved names for codes before anything goes to the AI, and back again for the person. */
+import type { AccountData } from './merge.js';
+
+/** Parts of names that say nothing about who someone is. */
+const NOT_A_NAME = new Set('a al an and at by case client co company corp de di dr el family firm for group inc jr la law le llc llp lp ltd miss mr mrs ms music of office on or pc plc school sr studio team the to van vip von with'.split(' '));
+/** Names that are also everyday words. In small letters they stay, so "i will" keeps its meaning. */
+const ALSO_A_WORD = new Set('april art august baker bank banks bell best bill black blue brook brown carol chance chase christian cook daily dale dawn day dean drew earl early eve faith field fields fisher forest frank free gay gene glass gold good grace grant gray green guy hall heath heather hill holly home honor hope hunter iris ivy jack jade jasmine jean jerry joy june king lane lee lily little long love major march mark marks mason max may mercy mike miles miller moss nick noble north olive page park parks pat patience penny pearl pierce pine pool poppy price pride ray read reed rice rich rob robin rose ruby rush sandy short shore skip small smart sonny south spring star stone story strong sue summer sunny swift tanner taylor tell terry tony trip true tucker van violet walker ward waters weaver wells west white will wise wood woods word worth young'.split(' '));
+const SPECIAL = /[.*+?^${}()|[\]\\]/g;
+
+const key = (s: string) => s.trim().toLowerCase();
+const partsOf = (name: string) => name.split(/\s+/).map((p) => key(p.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''))).filter((p) => /\p{L}.*\p{L}/u.test(p) && !NOT_A_NAME.has(p));
+
+export class NameCodes {
+  private names: string[] = [];
+  private whole = new Map<string, number>();
+  private parts = new Map<string, Set<number>>();
+  private finder: RegExp | null = null;
+
+  /** Adds names. Ones already known keep their code for the whole conversation. */
+  learn(names: string[]): void {
+    for (const name of names) {
+      if (!key(name) || this.whole.has(key(name))) continue;
+      const code = this.names.push(name.trim());
+      this.whole.set(key(name), code);
+      for (const part of partsOf(name)) this.parts.set(part, (this.parts.get(part) ?? new Set()).add(code));
+      this.finder = null;
+    }
+  }
+
+  hide(text: string): string {
+    if (!this.names.length) return text;
+    this.finder ??= new RegExp(`(?<![\\p{L}\\p{N}])(?:${[...new Set([...this.whole.keys(), ...this.parts.keys()])].sort((a, b) => b.length - a.length).map((n) => n.replace(SPECIAL, '\\$&')).join('|')})(?![\\p{L}\\p{N}])`, 'giu');
+    return text.replace(this.finder, (found) => {
+      if (found === key(found) && ALSO_A_WORD.has(found)) return found;
+      const one = this.whole.get(key(found));
+      if (one) return `Client ${one}`;
+      const some = [...(this.parts.get(key(found)) ?? [])].map((c) => `Client ${c}`);
+      return some.length > 1 ? `(${some.join(' or ')})` : some[0] ?? found;
+    });
+  }
+
+  show(text: string): string {
+    return text.replace(/\bclient (\d+)\b/gi, (found, code) => this.names[Number(code) - 1] ?? found);
+  }
+
+  hideAll<T>(value: T): T { return everyText(value, (t) => this.hide(t)); }
+  showAll<T>(value: T): T { return everyText(value, (t) => this.show(t)); }
+}
+
+function everyText<T>(value: T, change: (text: string) => string): T {
+  if (typeof value === 'string') return change(value) as T;
+  if (Array.isArray(value)) return value.map((v) => everyText(v, change)) as T;
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, everyText(v, change)])) as T;
+  return value;
+}
+
+/** Every person or case saved in the account. Blocked time and the owner's own to-dos have titles, not names. */
+export const savedNames = ({ clients, appointments, timeEntries }: Pick<AccountData, 'clients' | 'appointments' | 'timeEntries'>): string[] => [
+  ...clients.map((c) => c.name),
+  ...appointments.filter((a) => a.status !== 'BLOCKED' && a.eventType !== 'TASK').flatMap((a) => [a.clientName, ...(a.clientNames ?? [])]),
+  ...timeEntries.flatMap((t) => t.client ?? []),
+];

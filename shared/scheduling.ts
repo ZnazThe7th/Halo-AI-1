@@ -93,7 +93,7 @@ export interface SlotQuery {
 }
 
 /** Busy times that fall on a day, in minutes after its midnight. */
-function busyOn(busy: [number, number][], date: string, timeZone: string) {
+export function busyOn(busy: [number, number][], date: string, timeZone: string) {
   const near = Date.parse(date);
   return busy.filter(([start, end]) => start < near + 2 * DAY_MS && end > near - DAY_MS).flatMap(([start, end]) => {
     const from = zonedNow(new Date(start), timeZone);

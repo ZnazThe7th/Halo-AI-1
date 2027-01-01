@@ -6,11 +6,13 @@ interface DialogProps {
   onClose: () => void;
   /** Forms stay open on a stray click outside, so nothing typed is lost. */
   keepOpen?: boolean;
+  /** Fills the height, for a conversation. */
+  tall?: boolean;
   children: React.ReactNode;
 }
 
 /** The browser's own dialog: it keeps focus inside, closes on Escape and returns focus afterwards. */
-const Dialog: React.FC<DialogProps> = ({ title, onClose, keepOpen, children }) => {
+const Dialog: React.FC<DialogProps> = ({ title, onClose, keepOpen, tall, children }) => {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
 
@@ -25,7 +27,7 @@ const Dialog: React.FC<DialogProps> = ({ title, onClose, keepOpen, children }) =
     <dialog
       ref={ref}
       aria-labelledby={id}
-      className="sheet"
+      className={`sheet ${tall ? 'sheet-tall' : ''}`}
       onCancel={(e) => { e.preventDefault(); onClose(); }}
       onClick={(e) => { if (!keepOpen && e.target === ref.current) onClose(); }}
     >

@@ -2,7 +2,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Ban, Briefcase, CalendarPlus, CheckCircle, ClipboardList, Pencil, Trash2, Video, XCircle, type LucideIcon } from 'lucide-react';
 import { formatMoney, formatTime, longDate } from '../constants';
-import { newEntry } from '../services/entry';
+import { newEntry } from '../shared/entry';
 import { settleVisit, type VisitState } from '../shared/day';
 import { appointmentPrice } from '../shared/money';
 import { durationOf } from '../shared/scheduling';

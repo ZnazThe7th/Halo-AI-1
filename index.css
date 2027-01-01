@@ -118,6 +118,7 @@
     padding-bottom: calc(1.5rem + env(safe-area-inset-bottom));
     animation: sheet-in 320ms var(--ease-sheet);
   }
+  .sheet-tall[open] { @apply flex flex-col h-[92dvh] sm:h-[min(44rem,88dvh)]; }
   .sheet::backdrop { background: rgb(0 0 0 / .5); animation: fade-in 200ms ease-out; }
   @media (min-width: 640px) { .sheet { animation: window-in 220ms var(--ease-out); } }
 

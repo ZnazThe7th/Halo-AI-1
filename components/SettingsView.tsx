@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { BusinessProfile, Service } from '../types';
 import type { Look } from '../shared/look';
+import { AssistantSettings } from './Assistant';
 import CalendarLinksSettings from './CalendarLinks';
 import type { OwnCalendars } from '../services/useCalendarLinks';
 import DailyCopies from './DailyCopies';
@@ -331,6 +332,7 @@ const SettingsView: React.FC<SettingsViewProps> = ({ business, onUpdate, onLogou
       {/* Account Actions */}
       <TaskSettings business={business} team={team} onUpdate={onUpdate} />
       {calendars && <CalendarLinksSettings calendars={calendars} zone={business.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone} />}
+      <AssistantSettings hideNames={!!business.hideNamesFromAi} onChange={(hide) => onUpdate({ ...business, hideNamesFromAi: hide || undefined })} />
       {(isAuthenticated || team) && <TeamSettings team={team} prepare={saveFirst} onStarted={onTeamStarted} onOpen={onOpenTeam} />}
       {isAuthenticated && <DailyCopies onRestore={onRestoreCopy} />}
 

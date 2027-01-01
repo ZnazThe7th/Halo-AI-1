@@ -40,7 +40,7 @@ const ClientProfile: React.FC<ClientProfileProps> = ({ client, appointments, bus
 
   const handleGenerateSummary = async () => {
     setLoadingSummary(true);
-    const result = await generateClientSummary(client);
+    const result = await generateClientSummary(client, business.hideNamesFromAi);
     setAiSummary(result);
     setLoadingSummary(false);
   };
@@ -48,7 +48,7 @@ const ClientProfile: React.FC<ClientProfileProps> = ({ client, appointments, bus
   const handleDraftFollowUp = async () => {
     setLoadingDraft(true);
     // Generate follow-up message (service and notes would come from last appointment in real implementation)
-    const msg = await generateFollowUpMessage(client.name, "Service", "Appointment notes");
+    const msg = await generateFollowUpMessage(client.name, "Service", "Appointment notes", business.hideNamesFromAi);
     setFollowUpDraft(msg);
     setLoadingDraft(false);
     setEmailSent(false); // Reset sent state if new draft
@@ -164,6 +164,7 @@ const ClientProfile: React.FC<ClientProfileProps> = ({ client, appointments, bus
             {!aiSummary ? (
                <div className="text-center py-8 border border-dashed border-zinc-200 dark:border-zinc-800 text-zinc-500 text-sm">
                  <p className="uppercase tracking-wide">No analysis generated yet.</p>
+                 <p className="mt-2 px-4 text-zinc-600 dark:text-zinc-400">Analyze history sends this client's {business.hideNamesFromAi ? 'preferences and notes, without their name,' : 'name, preferences and notes'} to OpenAI.</p>
                </div>
             ) : (
               <div className="space-y-6 animate-fade-in relative z-10">

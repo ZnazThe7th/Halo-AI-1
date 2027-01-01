@@ -1,5 +1,5 @@
 /** Turns what the owner typed into a calendar entry. */
-import { AppointmentStatus, type Appointment, type EventType, type Service } from '../types';
+import { AppointmentStatus, type Appointment, type EventType, type Service } from '../types.js';
 
 export type EntryType = EventType | 'BLOCK';
 

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { applyEntry, entryOf, type EntryType } from '../services/entry';
+import { applyEntry, entryOf, type EntryType } from '../shared/entry';
 import { formatMoney } from '../constants';
 import { AppointmentStatus, type Appointment, type RecurrenceRule, type Service } from '../types';
 

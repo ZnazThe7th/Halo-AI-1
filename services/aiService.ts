@@ -1,16 +1,20 @@
+import { NameCodes } from '../shared/names';
 import { Client, AISummaryResponse } from "../types";
 import { askAi } from './apiService';
 
-const ask = async (prompt: string, json = false): Promise<string> => {
-  const { data, error } = await askAi([{ role: 'user', content: prompt }], { json });
+/** With `hide`, the AI gets a code instead of this client's name. */
+const ask = async (prompt: string, { json = false, hide }: { json?: boolean; hide?: string } = {}): Promise<string> => {
+  const codes = new NameCodes();
+  if (hide) codes.learn([hide]);
+  const { data, error } = await askAi([{ role: 'user', content: codes.hide(prompt) }], { json });
   if (error || !data?.message.content) throw new Error(error || 'No response from AI');
-  return data.message.content;
+  return hide ? codes.show(data.message.content) : data.message.content;
 };
 
 /**
  * Generates a concise summary of client notes and suggests talking points.
  */
-export const generateClientSummary = async (client: Client): Promise<AISummaryResponse> => {
+export const generateClientSummary = async (client: Client, hideNames = false): Promise<AISummaryResponse> => {
   try {
     const prompt = `
       You are an assistant for a busy service professional.
@@ -27,7 +31,7 @@ export const generateClientSummary = async (client: Client): Promise<AISummaryRe
       3. "suggestedTalkingPoints": An array of 2 suggested professional talking points for today's visit.
     `;
 
-    return JSON.parse(await ask(prompt, true)) as AISummaryResponse;
+    return JSON.parse(await ask(prompt, { json: true, hide: hideNames ? client.name : undefined })) as AISummaryResponse;
 
   } catch (error) {
     console.error("Error generating client summary:", error);
@@ -42,7 +46,7 @@ export const generateClientSummary = async (client: Client): Promise<AISummaryRe
 /**
  * Drafts a follow-up message after an appointment.
  */
-export const generateFollowUpMessage = async (clientName: string, serviceName: string, notes: string): Promise<string> => {
+export const generateFollowUpMessage = async (clientName: string, serviceName: string, notes: string, hideNames = false): Promise<string> => {
   try {
     const prompt = `
       Draft a friendly, short SMS text message (max 160 chars) to ${clientName} who just had a ${serviceName}.
@@ -52,7 +56,7 @@ export const generateFollowUpMessage = async (clientName: string, serviceName: s
       Return ONLY the message text, no quotes or explanation.
     `;
 
-    return await ask(prompt);
+    return await ask(prompt, { hide: hideNames ? clientName : undefined });
 
   } catch (error) {
     console.error("Error generating follow-up:", error);

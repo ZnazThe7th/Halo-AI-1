@@ -1,0 +1,99 @@
+/** One conversation with the assistant. It lives only in this tab, and can prepare cards but never change anything. */
+import { instructions, runAction, sameCard, type Card, type Change, type World } from '../shared/assistant';
+import { NameCodes, savedNames } from '../shared/names';
+import type { AiMessage, ApiResponse } from './apiService';
+
+const MAX_ROUNDS = 6;
+/** A little under what the server accepts. */
+const MAX_CHARS = 45_000;
+const MAX_MESSAGES = 55;
+const CODES = '\nClient names are hidden from you. They appear as codes such as Client 1. Use the codes exactly as written, and never ask for the real names.';
+const WAITING = 'Halo shows this card to the person with Confirm and Cancel. It is not done yet, and only they can confirm it.';
+
+/** A card, and what it was made from, so it can be made again just before it counts. */
+export interface Prepared { id: string; action: string; input: unknown; card: Card }
+export interface Reply { text: string; cards: Prepared[] }
+type Ask = (messages: AiMessage[], options: { tools: boolean }) => Promise<ApiResponse<{ message: AiMessage }>>;
+
+export class Conversation {
+  /** As the AI sees it: with names already hidden, if the person wants that. */
+  private messages: AiMessage[] = [];
+  private codes = new NameCodes();
+
+  constructor(private world: () => World, private hideNames: () => boolean, private ask: Ask) {}
+
+  async send(text: string): Promise<Reply> {
+    const before = this.messages.length;
+    const reply: Reply = { text: '', cards: [] };
+    this.add({ role: 'user', content: text });
+    try {
+      for (let round = 0; round < MAX_ROUNDS; round++) {
+        const answer = await this.next();
+        this.messages.push(answer);
+        if (!answer.tool_calls?.length) {
+          reply.text = this.shown(answer.content ?? '').trim() || (reply.cards.length ? '' : "I don't have an answer to that. Try asking another way.");
+          return reply;
+        }
+        let waiting = true; // Nothing left to say when every action became a card
+        for (const { id, function: f } of answer.tool_calls) {
+          const input = this.shown(readInput(f.arguments));
+          const result = runAction(f.name, input, this.world());
+          if ('card' in result) reply.cards.push({ id: crypto.randomUUID(), action: f.name, input, card: result.card });
+          else waiting = false;
+          const { title, lines, move, notes } = 'card' in result ? result.card : {} as Partial<Card>;
+          this.add({ role: 'tool', tool_call_id: id, content: 'card' in result ? { status: WAITING, title, lines, move, notes } : result });
+        }
+        if (waiting) return reply;
+      }
+      if (!reply.cards.length) reply.text = 'That took too many steps. Try asking for one thing at a time.';
+      return reply;
+    } catch (e) {
+      if (!reply.cards.length) this.messages.length = before; // So the same question can be asked again
+      else return reply;
+      throw e;
+    }
+  }
+
+  /** Makes the card again from what is in Halo now. Only the very same card may be carried out. */
+  check({ action, input, card }: Prepared): { ready: Change } | { instead: Prepared } | { gone: true } {
+    const again = runAction(action, input, this.world());
+    if (!('card' in again)) return { gone: true };
+    return sameCard(card, again.card) ? { ready: again.card.change } : { instead: { id: crypto.randomUUID(), action, input, card: again.card } };
+  }
+
+  /** Tells the AI what became of a card, for the next question. */
+  decided({ card }: Prepared, what: 'confirmed' | 'cancelled' | 'changed'): void {
+    const about = [card.title, ...card.lines, ...(card.move ? [`${card.move.from} to ${card.move.to}`] : [])].join(', ');
+    this.add({ role: 'system', content: what === 'changed' ? `Out of date, so not done: ${about}` : `The person ${what}: ${about}` });
+  }
+
+  private add({ content, ...message }: Omit<AiMessage, 'content'> & { content: unknown }): void {
+    const safe = this.sent(content);
+    this.messages.push({ ...message, content: typeof safe === 'string' ? safe : JSON.stringify(safe) });
+  }
+
+  private sent<T>(value: T): T {
+    if (!this.hideNames()) return value;
+    this.codes.learn(savedNames(this.world().account));
+    return this.codes.hideAll(value);
+  }
+  private shown<T>(value: T): T { return this.hideNames() ? this.codes.showAll(value) : value; }
+
+  private async next(): Promise<AiMessage> {
+    const system: AiMessage = { role: 'system', content: this.sent(instructions(this.world())) + (this.hideNames() ? CODES : '') };
+    // The oldest questions go first. It always starts at a question, so a result never loses what it belongs to
+    let recent = this.messages;
+    while (recent.length > MAX_MESSAGES || JSON.stringify([system, ...recent]).length > MAX_CHARS) {
+      const later = recent.findIndex((m, i) => i > 0 && m.role === 'user');
+      if (later < 0) break;
+      recent = recent.slice(later);
+    }
+    const { data, error } = await this.ask([system, ...recent], { tools: true });
+    if (error || !data?.message) throw new Error(error || "Halo's assistant could not answer just now. Please try again.");
+    return data.message;
+  }
+}
+
+function readInput(text: string): unknown {
+  try { return JSON.parse(text || '{}'); } catch { return {}; }
+}

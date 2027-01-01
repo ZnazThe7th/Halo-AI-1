@@ -136,6 +136,13 @@ export function calendarRoutes(app: Express, deps: CalendarDeps): void {
 
   // ---- Busy times ----
 
+  /** For the owner's own clash checks. Customers only ever see which times are free. */
+  app.get('/api/calendar/busy', route(async (req, res) => {
+    const email = await currentEmail(req, deps);
+    const list = await sources(deps, email, await zoneOf(email), LOOKING_MS);
+    res.json({ checked: list.every((s) => !s.failing_since), busy: list.flatMap((s) => s.busy) });
+  }));
+
   app.post('/api/calendar/sources', route(async (req, res) => {
     const email = await currentEmail(req, deps);
     const address = calendarAddress(req.body?.link);

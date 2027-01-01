@@ -101,6 +101,9 @@ export interface AiMessage {
 export const askAi = (messages: AiMessage[], options: { tools?: boolean; json?: boolean } = {}) =>
   request<{ message: AiMessage }>('POST', '/ai/chat', { messages, ...options });
 
+/** When the owner is busy in their other calendars, in milliseconds. */
+export const getBusyTimes = () => request<{ checked: boolean; busy: [number, number][] }>('GET', '/calendar/busy');
+
 // ---- Daily copies ----
 
 export interface DailyCopy { id: string; label: string; createdAt: string }

@@ -3,6 +3,7 @@ import type { Express } from 'express';
 import OpenAI from 'openai';
 import { currentEmail, type AuthDeps } from './auth.js';
 import { HttpError, route } from './http.js';
+import { ACTIONS } from '../shared/assistant.js';
 
 const AI_MODEL = 'gpt-6-luna';
 /** Counts the model's own thinking too, so it is more than the longest answer. */
@@ -15,49 +16,10 @@ type Message = OpenAI.Chat.Completions.ChatCompletionMessageParam;
 export interface CompletionRequest { messages: Message[]; tools: boolean; json: boolean }
 export type Complete = (request: CompletionRequest) => Promise<OpenAI.Chat.Completions.ChatCompletionMessage>;
 
-const TOOLS: OpenAI.Chat.Completions.ChatCompletionTool[] = [
-  {
-    type: 'function',
-    function: {
-      name: 'getFinancialStats',
-      description: 'Get current financial statistics including revenue, expenses, client count, and monthly goal progress.',
-      parameters: { type: 'object', properties: {}, required: [] }
-    }
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'addClient',
-      description: 'Add a new client to the database.',
-      parameters: {
-        type: 'object',
-        properties: {
-          name: { type: 'string', description: 'Full name of the client' },
-          email: { type: 'string', description: 'Email address' },
-          phone: { type: 'string', description: 'Phone number' },
-        },
-        required: ['name']
-      }
-    }
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'bookAppointment',
-      description: 'Book a new appointment for a client.',
-      parameters: {
-        type: 'object',
-        properties: {
-          clientName: { type: 'string', description: 'Name of the client' },
-          date: { type: 'string', description: 'Date in YYYY-MM-DD format' },
-          time: { type: 'string', description: 'Time in HH:mm 24h format' },
-          serviceName: { type: 'string', description: 'Name of the service (e.g. Haircut)' }
-        },
-        required: ['clientName', 'date', 'time']
-      }
-    }
-  }
-];
+/** The list of actions is Halo's, so nobody can send the AI others. */
+const TOOLS: OpenAI.Chat.Completions.ChatCompletionTool[] = ACTIONS.map(({ name, description, inputs, required = [] }) => ({
+  type: 'function', function: { name, description, parameters: { type: 'object', properties: inputs, required } },
+}));
 
 export function aiFromEnv(send?: typeof fetch): Complete | null {
   const apiKey = process.env.OPENAI_API_KEY;

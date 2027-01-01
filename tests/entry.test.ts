@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { applyEntry, entryOf, newEntry } from '../services/entry';
+import { applyEntry, entryOf, newEntry } from '../shared/entry';
 import { studio } from './support/halo';
 
 const services = studio().services as any;

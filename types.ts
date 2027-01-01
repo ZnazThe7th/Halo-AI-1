@@ -46,6 +46,7 @@ export interface BusinessProfile {
   staff?: Staff[]; // People who work with the business
   timezone?: string; // IANA name, e.g. America/New_York. Working hours are in this zone.
   taskTypes?: TaskType[]; // What the owner clocks time on
+  hideNamesFromAi?: boolean; // The AI gets codes in place of saved client names
   roundUpTasks?: boolean; // Count tasks in 6-minute steps
 }
 

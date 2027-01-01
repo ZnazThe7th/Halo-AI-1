@@ -261,3 +261,18 @@ test('the owner can save one visit, or one day of a repeat', async () => {
   expect(await file('a/2027-01-06')).toBe(404);
   expect(await file(`nope/${DAY}`)).toBe(404);
 });
+
+test('an owner sees their own busy times', async () => {
+  const mine = await open();
+  const other = await open();
+  expect((await mine.add(OUTLOOK_LINK)).status).toBe(201);
+  const r = await mine.my('GET', '/busy');
+  expect(r).toMatchObject({ status: 200, body: { checked: true } });
+  expect(r.body.busy).toContainEqual([Date.parse('2027-01-05T14:30:00Z'), Date.parse('2027-01-05T15:30:00Z')]);
+  expect((await other.my('GET', '/busy')).body).toEqual({ checked: true, busy: [] });
+  expect((await halo.call('GET', '/api/calendar/busy')).status).toBe(401);
+  // When it can't be read, the last times still count, and Halo says it isn't sure
+  delete web.pages[OUTLOOK_LINK];
+  halo.setNow('2027-01-04T12:10:00Z');
+  expect((await mine.my('GET', '/busy')).body).toEqual({ checked: false, busy: r.body.busy });
+});

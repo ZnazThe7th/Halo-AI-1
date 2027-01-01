@@ -12,7 +12,7 @@ import TeamView from './components/TeamView';
 import Invitation from './components/Invitation';
 import LoginView from './components/LoginView';
 import OnboardingTutorial from './components/OnboardingTutorial';
-import AIChatPanel from './components/AIChatPanel'; // Import Chat Panel
+import Assistant from './components/Assistant';
 import Wallpaper from './components/Wallpaper';
 import HaloLogo from './components/HaloLogo';
 import Notice, { type NoticeContent } from './components/Notice';
@@ -26,6 +26,7 @@ import { demoAccount } from './services/demoData';
 import { DEMO_TEAM, demoTeam } from './services/demoTeam';
 import { onlineBooking } from './services/onlineBooking';
 import { createBookingLink, teamApi, makeCopy, requestRating, restoreDailyCopy } from './services/apiService';
+import type { Change } from './shared/assistant';
 import { currentRates, priceOwn, type MyTeam } from './shared/team';
 import { addBooking, publicBusiness } from './shared/booking';
 import { DEFAULT_LOOK, paletteFor } from './shared/look';
@@ -33,7 +34,7 @@ import { appointmentPrice, earnings } from './shared/money';
 import { durationText, finishTask, isRunning, minutesWorked, startTask, taskPay, timesOf, type NewTask } from './shared/tasks';
 import { appointmentsOn, availableSlots, openDays } from './shared/scheduling';
 import { LayoutDashboard, Users, Calendar as CalendarIcon, Settings, Briefcase, Sparkles, Globe, LogOut, BookOpen, Handshake } from 'lucide-react';
-import { toLocalDateStr } from './constants';
+import { formatMoney, toLocalDateStr } from './constants';
 
 /** `short` is for the phone's bar, where five labels share one row. */
 const SCREENS = [
@@ -282,6 +283,21 @@ const App: React.FC = () => {
     finish: (entry: TimeEntry) => handleSaveTask(finishTask(entry, new Date())),
     save: handleSaveTask,
     remove: (id: string) => setTimeEntries(prev => prev.filter(e => e.id !== id)),
+  };
+
+  /** Carries out a change the person confirmed in the assistant. */
+  const makeChange = (change: Change): string | void => {
+    switch (change.kind) {
+      case 'appointments': return change.save.forEach(handleUpdateAppointment);
+      case 'start': return taskActions.start(change.task);
+      case 'client': return handleAddClient(change.client);
+      case 'expense': return handleAddExpense(change.expense);
+      case 'finish': {
+        const done = finishTask(change.entry, new Date());
+        handleSaveTask(done);
+        return `${durationText(minutesWorked(done))}, ${formatMoney(taskPay(done))}.`;
+      }
+    }
   };
 
   // Let people without an account explore the app
@@ -628,18 +644,11 @@ const App: React.FC = () => {
         </button>
       )}
 
-      {/* AI Chat Panel */}
-      <AIChatPanel 
-        isOpen={isChatOpen} 
-        onClose={() => setIsChatOpen(false)} 
-        business={businessProfile}
-        clients={clients}
-        appointments={appointments}
-        bonusEntries={bonusEntries}
-        timeEntries={timeEntries}
-        expenses={expenses}
-        onAddClient={handleAddClient}
-        onAddAppointment={handleAddAppointment}
+      <Assistant
+        key={email ?? ''} open={isChatOpen} onClose={() => setIsChatOpen(false)}
+        signedIn={!!email && !isDemoMode} onSignIn={() => { setIsChatOpen(false); setShowLoginModal(true); }}
+        hideNames={!!businessProfile.hideNamesFromAi} team={team ?? null} onConfirm={makeChange}
+        account={{ businessProfile, clients, appointments, expenses, ratings, bonusEntries, timeEntries }}
       />
 
       {invitation && !showLoginModal && <Invitation token={invitation} email={email} onSignIn={() => setShowLoginModal(true)} onClose={closeInvitation} onJoined={(f) => { closeInvitation(); joined(f, `You joined ${f.name}.`); }} />}
