@@ -30,4 +30,4 @@
 - [x] **3. Saving** `shared/merge.ts`, `server/db.ts`, `server/app.ts`, `services/sync.ts`, `services/useAccount.ts`, `services/apiService.ts`, `backend/migrations/002_task_clock.sql`.
 - [x] **4. Copies** `server/copies.ts`, `shared/copies.ts`: `GET /api/copies`, `POST /api/copies`, `POST /api/copies/:id/restore`. Remove `server/savepoints.ts` and everything only it used.
 - [x] **5. Screens** `components/TaskClock.tsx`, `components/TaskForms.tsx`, `components/TaskSettings.tsx`, `components/DailyCopies.tsx`; Today, My Business, Settings, App, demo data, assistant totals.
-- [ ] **6. Check** full tests, types, build, screenshots, commit, push. Then ask before the live database change.
+- [x] **6. Check** full tests, types, build, screenshots, commit, push. Then ask before the live database change.
