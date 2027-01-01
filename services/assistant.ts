@@ -1,5 +1,6 @@
 /** One conversation with the assistant. It lives only in this tab, and can prepare cards but never change anything. */
 import { instructions, runAction, sameCard, type Card, type Change, type Result, type World } from '../shared/assistant';
+import { addDays, zonedNow } from '../shared/scheduling';
 import { NameCodes, savedNames } from '../shared/names';
 import type { AiMessage, ApiResponse } from './apiService';
 
@@ -65,7 +66,7 @@ export class Conversation {
     // What the person typed of this name. "Sarah" can be two people where the AI filled in "Sarah Chen"
     const typed = new Set(said.toLowerCase().match(/[\p{L}\p{N}]+/gu));
     const heard = name.split(/\s+/).filter((word) => typed.has(word)).join(' ');
-    const tries = [...(heard && heard !== name ? [{ ...input as object, who: heard }] : []), input];
+    const tries = [...(heard && heard !== name ? [{ ...onlySaid(input as object, typed, this.world()), who: heard }] : []), input];
     let result: Result = { problem: '' };
     for (const attempt of tries) {
       result = runAction(action, attempt, this.world());
@@ -115,6 +116,22 @@ export class Conversation {
     if (error || !data?.message) throw new Error(error || "Halo's assistant could not answer just now. Please try again.");
     return data.message;
   }
+}
+
+/** Leaves out a day or time the person didn't mention, because the AI can look one up and then seem sure. */
+function onlySaid(input: { date?: unknown; time?: unknown }, typed: Set<string>, { now, zone }: World): object {
+  const { date, time, ...rest } = input;
+  const today = zonedNow(now, zone).date;
+  const day = typeof date === 'string' ? new Date(`${date}T12:00:00Z`) : null;
+  const weekday = day && !Number.isNaN(day.getTime()) ? day.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' }).toLowerCase() : '';
+  const number = String(date).slice(8).replace(/^0/, '');
+  const days = weekday ? [weekday, weekday.slice(0, 3), ...['', 'st', 'nd', 'rd', 'th'].map((end) => number + end)] : [];
+  if (date === today) days.push('today', 'tonight');
+  if (weekday && date === addDays(today, 1)) days.push('tomorrow');
+  if (weekday && date === addDays(today, -1)) days.push('yesterday');
+  const hour = typeof time === 'string' ? Number(time.slice(0, 2)) : NaN;
+  const hours = [hour, hour % 12 || 12].flatMap((h) => ['', 'am', 'pm'].map((end) => h + end));
+  return { ...rest, ...(days.some((d) => typed.has(d)) ? { date } : {}), ...(hours.some((h) => typed.has(h)) ? { time } : {}) };
 }
 
 function readInput(text: string): unknown {

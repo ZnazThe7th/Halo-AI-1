@@ -174,6 +174,7 @@ async function run([asked, check]: (typeof REQUESTS)[number]): Promise<string | 
     const r = await post('/api/ai/chat', person.cookie, { messages, ...options });
     took.push(Date.now() - start);
     const data = await r.json().catch(() => ({})) as { message?: never; error?: string };
+    if (process.env.TRACE) console.log(JSON.stringify(messages.at(-1)).slice(0, 400), '\n   =>', JSON.stringify(data.message ?? data.error).slice(0, 500));
     return r.ok ? { status: r.status, data: data as { message: never } } : { status: r.status, error: `${r.status} ${data.error}` };
   });
   let reply: Reply = { text: '', cards: [] };

@@ -187,3 +187,11 @@ test('even a first guess is caught, and with names hidden too', async () => {
   const clear = talk([{ tool_calls: [call('cancelAppointment', { who: 'Sarah Chen' })] }, { content: 'ok' }], { world: twoSarahs });
   expect((await clear.chat.send('cancel chen')).cards).toHaveLength(1);
 });
+
+test('a date the AI looked up itself does not settle which person was meant, but one the person said does', async () => {
+  const guess = async (said: string, input: object) => (await talk([{ tool_calls: [call('cancelAppointment', input)] }, { content: 'ok' }], { world: twoSarahs }).chat.send(said)).cards.length;
+  const chen = { who: 'Sarah Chen', date: '2027-01-06', time: '11:00' };
+  expect(await guess('cancel sarah', chen)).toBe(0);
+  expect(await guess('Sarah wants to come on Monday at 10 instead', chen)).toBe(0);
+  for (const said of ['cancel sarah tomorrow', 'cancel sarah on Wed', "cancel Wednesday's lesson with sarah", 'cancel sarah on the 6th', 'cancel sarah at 11', 'cancel sarah 1/6']) expect([said, await guess(said, chen)]).toEqual([said, 1]);
+});
