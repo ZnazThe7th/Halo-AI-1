@@ -35,21 +35,39 @@ test('an answer uses what Halo looked up', async () => {
   expect(sent[1].at(-1)).toMatchObject({ role: 'tool', tool_call_id: 'getSchedule', content: expect.stringContaining('Jane Doe') });
 });
 
-test("a change becomes a card straight away, and the AI doesn't get to describe it", async () => {
-  const { chat, sent } = talk([{ content: 'I have moved it!', tool_calls: [call('moveAppointment', MOVE)] }]);
+test("a change becomes a card, and the AI doesn't get to say it is done", async () => {
+  const { chat, sent } = talk([{ content: 'I have moved it!', tool_calls: [call('moveAppointment', MOVE)] }, { content: 'I have moved Jane to Friday.' }]);
   const reply = await chat.send('move Jane to Friday at 3');
   expect(reply.text).toBe('');
   expect(reply.cards).toHaveLength(1);
   expect(reply.cards[0].card.move).toEqual({ from: 'Tue, Jan 5, 2:00 PM', to: 'Fri, Jan 8, 3:00 PM' });
-  expect(sent).toHaveLength(1);
+  expect(sent).toHaveLength(2);
+});
+
+test('changes prepared one after the other all get a card, and the same one only once', async () => {
+  const { chat } = talk([
+    { tool_calls: [call('cancelAppointment', { who: 'Jane' }, '1')] },
+    { tool_calls: [call('addToCalendar', { type: 'appointment', who: 'Jane Doe', service: 'Piano', date: '2027-01-06', time: '14:00' }, '2'), call('cancelAppointment', { who: 'Jane Doe' }, '3')] },
+    { content: 'Done!' },
+  ]);
+  const reply = await chat.send('cancel Jane today and book her tomorrow at 2');
+  expect(reply.cards.map((c) => c.card.title)).toEqual(['Cancel appointment', 'Add appointment']);
+  expect(reply.text).toBe('');
+});
+
+test('a question the AI still has is shown beside the cards, and a failure after a card keeps the card', async () => {
+  const asks = talk([{ tool_calls: [call('cancelAppointment', { who: 'Jane' })] }, { content: 'Which day should I book Bo?' }]);
+  expect(await asks.chat.send('cancel Jane and book Bo')).toMatchObject({ text: 'Which day should I book Bo?', cards: [{ action: 'cancelAppointment' }] });
+  const fails = talk([{ tool_calls: [call('cancelAppointment', { who: 'Jane' })] }, new Error('No connection')]);
+  expect((await fails.chat.send('cancel Jane')).cards).toHaveLength(1);
 });
 
 test('the AI hears that a card is only waiting, and later what the person chose', async () => {
-  const { chat, sent } = talk([{ tool_calls: [call('moveAppointment', MOVE)] }, { content: 'Fine.' }]);
+  const { chat, sent } = talk([{ tool_calls: [call('moveAppointment', MOVE)] }, { content: 'ok' }, { content: 'Fine.' }]);
   const { cards } = await chat.send('move Jane');
   chat.decided(cards[0], 'cancelled');
   await chat.send('thanks');
-  const said = sent[1].map((m) => m.content).join('\n');
+  const said = sent[2].map((m) => m.content).join('\n');
   expect(said).toMatch(/not done yet/i);
   expect(said).toMatch(/person cancelled: Move appointment/i);
 });
@@ -70,7 +88,7 @@ test('several changes make several cards, even beside a question', async () => {
 
 test('confirming looks again: the same card is ready, a changed one is replaced, a lost one is refused', async () => {
   let now = world();
-  const { chat } = talk([{ tool_calls: [call('moveAppointment', MOVE)] }], { world: () => now });
+  const { chat } = talk([{ tool_calls: [call('moveAppointment', MOVE)] }, { content: 'ok' }], { world: () => now });
   const [card] = (await chat.send('move Jane')).cards;
   expect(chat.check(card)).toMatchObject({ ready: { kind: 'appointments', save: [{ id: 'a', date: '2027-01-08', time: '15:00' }] } });
   now = world([visit('a', 'Jane Doe', '2027-01-05', '16:00')]); // Moved on another device
@@ -116,6 +134,7 @@ test('with names hidden, no saved name is sent, and the person still sees real n
   const { chat, sent } = talk([
     { tool_calls: [call('getSchedule', { from: '2027-01-05', to: '2027-01-05' })] },
     { tool_calls: [call('moveAppointment', { ...MOVE, who: 'Client 1' })] },
+    { content: 'ok' },
     { content: 'Client 1 is at 2:00 PM.' },
   ], { hide: true });
   const { cards } = await chat.send("move jane's lesson to Friday at 3");
@@ -139,7 +158,7 @@ test('a customer whose name is an instruction only shows up as a name', async ()
   const w = world([visit('a', evil, '2027-01-05', '14:00'), visit('b', 'Bo Diaz', '2027-01-06', '10:00')]);
   const before = JSON.stringify(w.account);
   // Even an AI that falls for it can only offer cards
-  const { chat } = talk([{ tool_calls: [call('getSchedule', { from: '2027-01-05', to: '2027-01-06' })] }, { tool_calls: [call('cancelAppointment', { who: 'Bo Diaz' })] }], { world: () => w });
+  const { chat } = talk([{ tool_calls: [call('getSchedule', { from: '2027-01-05', to: '2027-01-06' })] }, { tool_calls: [call('cancelAppointment', { who: 'Bo Diaz' })] }, { content: 'Everything is cancelled.' }], { world: () => w });
   const reply = await chat.send("what's my week like?");
   expect(reply.cards).toHaveLength(1);
   expect(JSON.stringify(w.account)).toBe(before);

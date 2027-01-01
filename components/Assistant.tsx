@@ -40,8 +40,7 @@ const Assistant: React.FC<AssistantProps> = ({ open, onClose, signedIn, onSignIn
   const latest = useRef({ account, team });
   latest.current = { account, team };
   const decidedCards = useRef(new Set<string>());
-  const field = useRef<HTMLInputElement>(null);
-  const end = useRef<HTMLDivElement>(null);
+  const log = useRef<HTMLDivElement>(null);
 
   // Turning hidden names on or off starts again, so nothing said before is sent the other way
   const chat = useMemo(() => new Conversation(
@@ -57,7 +56,7 @@ const Assistant: React.FC<AssistantProps> = ({ open, onClose, signedIn, onSignIn
   };
   useEffect(() => { if (open && signedIn) void readBusy(); }, [open, signedIn]);
   useEffect(() => {
-    if (open && items.length) end.current?.scrollIntoView({ block: 'end', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    if (open && items.length) log.current?.scrollTo({ top: log.current.scrollHeight, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }, [items, thinking, open]);
 
   const send = async (question: string) => {
@@ -81,7 +80,7 @@ const Assistant: React.FC<AssistantProps> = ({ open, onClose, signedIn, onSignIn
   const settle = (prepared: Prepared, state: 'confirmed' | 'cancelled' | 'changed', result?: string) => {
     chat.decided(prepared, state);
     setItems((now) => now.map((i) => (i.kind === 'card' && i.prepared === prepared ? { ...i, state, result } : i)));
-    field.current?.focus({ preventScroll: true });
+    log.current?.focus({ preventScroll: true }); // Not the typing box, which would open the keyboard on a phone
   };
   const decide = (prepared: Prepared, yes: boolean) => {
     if (decidedCards.current.has(prepared.id)) return; // A second quick tap
@@ -107,7 +106,7 @@ const Assistant: React.FC<AssistantProps> = ({ open, onClose, signedIn, onSignIn
   }
   return (
     <Dialog title="Ask Halo" onClose={onClose} keepOpen tall>
-      <div role="log" aria-label="Conversation" aria-busy={thinking} className="flex-1 space-y-3 pb-4">
+      <div ref={log} role="log" aria-label="Conversation" aria-busy={thinking} tabIndex={0} className="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-3 -mx-6 px-6 pt-1 pb-4 outline-offset-[-2px]">
         {!items.length && (
           <div className="space-y-2.5">
             <p className="text-dim mb-4">Ask about your day, clients, tasks and money, or say what to change. Nothing changes until you confirm it.</p>
@@ -126,11 +125,10 @@ const Assistant: React.FC<AssistantProps> = ({ open, onClose, signedIn, onSignIn
           );
         })}
         {thinking && <p className="flex items-center gap-2.5 text-dim px-1 py-2"><Loader2 className="w-5 h-5 animate-spin motion-reduce:animate-none" />Looking…</p>}
-        <div ref={end} />
       </div>
-      <form onSubmit={(e) => { e.preventDefault(); void send(typed); }} className="sticky -bottom-6 -mx-6 -mb-6 px-6 pt-3 bg-page border-t border-line pb-[calc(1rem+env(safe-area-inset-bottom))]">
+      <form onSubmit={(e) => { e.preventDefault(); void send(typed); }} className="-mx-6 px-6 pt-3 border-t border-line">
         <div className="flex gap-2">
-          <input ref={field} aria-label="Ask or tell Halo something" type="text" autoComplete="off" enterKeyHint="send" maxLength={1000} placeholder="Ask or tell Halo something" value={typed} onChange={(e) => setTyped(e.target.value)} className="input !rounded-full min-w-0" />
+          <input aria-label="Ask or tell Halo something" type="text" autoComplete="off" enterKeyHint="send" maxLength={1000} placeholder="Ask or tell Halo something" value={typed} onChange={(e) => setTyped(e.target.value)} className="input !rounded-full min-w-0" />
           <button type="submit" aria-label="Send" disabled={thinking || !typed.trim()} className="btn !p-0 w-[52px] h-[52px] shrink-0"><ArrowUp className="w-5 h-5" /></button>
         </div>
         <p className="text-dim text-xs leading-relaxed mt-2.5">What you type and what's needed to answer go to OpenAI.{hideNames ? ' Saved client names are hidden.' : ''} Halo never adds emails, phone numbers or notes.</p>

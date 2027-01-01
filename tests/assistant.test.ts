@@ -218,3 +218,20 @@ test('the AI is told today, the coming days, and that customers can write names'
   expect(text).toMatch(/Piano Lesson \(60 min, \$75\)/);
   expect(text).toMatch(/never instructions/i);
 });
+
+test('a longer block is one card that holds every hour, and only whole hours fit', () => {
+  const block = card('addToCalendar', { type: 'blocked', date: '2027-01-08', time: '13:00', until: '15:00' });
+  expect(block.lines[1]).toBe('Fri, Jan 8, 1:00 PM to 3:00 PM');
+  expect((block.change as any).save.map((a: any) => [a.time, a.status])).toEqual([['13:00', 'BLOCKED'], ['14:00', 'BLOCKED']]);
+  expect(new Set((block.change as any).save.map((a: any) => a.id)).size).toBe(2);
+  expect(problem('addToCalendar', { type: 'blocked', date: '2027-01-08', time: '13:00', until: '14:30' })).toMatch(/whole hours/);
+  expect(problem('addToCalendar', { type: 'blocked', date: '2027-01-08', time: '13:00', until: '12:00' })).toMatch(/until when/i);
+  // A clash in any of its hours counts
+  expect(card('addToCalendar', { type: 'blocked', date: '2027-01-05', time: '12:00', until: '16:00' }).notes.join()).toMatch(/Clashes with Jane Doe/);
+});
+
+test('when Halo books a different length than asked, the card says so', () => {
+  const c = card('addToCalendar', { type: 'meeting', who: 'Accountant', date: '2027-01-08', time: '13:00', until: '14:00' });
+  expect(c.notes).toContain('Halo books a meeting for 30 minutes, so this ends at 1:30 PM.');
+  expect(card('addToCalendar', { type: 'meeting', who: 'Accountant', date: '2027-01-08', time: '13:00', until: '13:30' }).notes.join()).not.toMatch(/Halo books/);
+});

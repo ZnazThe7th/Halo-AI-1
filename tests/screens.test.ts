@@ -249,8 +249,8 @@ for (const phone of [true, false]) {
 }
 
 for (const phone of [true, false]) {
-  for (const themePreference of ['LIGHT', 'DARK']) {
-    test.concurrent(`the assistant on a ${phone ? 'phone' : 'computer'}, ${themePreference}`, async () => {
+  for (const themePreference of ['light', 'dark']) {
+    test.concurrent(`the assistant on a ${phone ? 'phone' : 'computer'}, ${themePreference}`, async ({ expect }) => {
       const owner = await site.newOwner({ appointments: busyDay() }, { timezone, themePreference, workingHours: { start: '09:00', end: '18:00' } });
       const page = await site.open('/', { phone, at: NOW });
       await site.signIn(page, owner.email);
@@ -261,6 +261,10 @@ for (const phone of [true, false]) {
       const say = async (text: string) => { await chat.getByLabel('Ask or tell Halo something').fill(text); await page.keyboard.press('Enter'); };
       await say('move Emily to 2');
       await chat.getByText(/Clashes with Bartholomew/).waitFor();
+      // The newest card is in full view, with its buttons
+      const confirm = chat.getByRole('region', { name: 'Move appointment' }).getByRole('button', { name: 'Confirm' });
+      await page.clock.runFor(1000);
+      await expect.poll(() => confirm.evaluate((b) => { const r = b.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === b; })).toBe(true);
       await say('cancel Bartholomew');
       await chat.getByRole('region', { name: 'Cancel appointment' }).getByRole('button', { name: 'Cancel' }).click();
       await say('always fail');

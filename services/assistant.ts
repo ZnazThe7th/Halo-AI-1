@@ -25,25 +25,27 @@ export class Conversation {
   async send(text: string): Promise<Reply> {
     const before = this.messages.length;
     const reply: Reply = { text: '', cards: [] };
+    let onlyCards = true;
     this.add({ role: 'user', content: text });
     try {
       for (let round = 0; round < MAX_ROUNDS; round++) {
         const answer = await this.next();
         this.messages.push(answer);
         if (!answer.tool_calls?.length) {
-          reply.text = this.shown(answer.content ?? '').trim() || (reply.cards.length ? '' : "I don't have an answer to that. Try asking another way.");
+          const said = this.shown(answer.content ?? '').trim();
+          // A card speaks for itself. The AI's words about it could claim that it is done, so only a question gets through
+          if (!reply.cards.length) reply.text = said || "I don't have an answer to that. Try asking another way.";
+          else if (!onlyCards || said.includes('?')) reply.text = said;
           return reply;
         }
-        let waiting = true; // Nothing left to say when every action became a card
         for (const { id, function: f } of answer.tool_calls) {
           const input = this.shown(readInput(f.arguments));
           const result = runAction(f.name, input, this.world());
-          if ('card' in result) reply.cards.push({ id: crypto.randomUUID(), action: f.name, input, card: result.card });
-          else waiting = false;
+          if (!('card' in result)) onlyCards = onlyCards && 'found' in result;
+          else if (!reply.cards.some((c) => sameCard(c.card, result.card))) reply.cards.push({ id: crypto.randomUUID(), action: f.name, input, card: result.card });
           const { title, lines, move, notes } = 'card' in result ? result.card : {} as Partial<Card>;
           this.add({ role: 'tool', tool_call_id: id, content: 'card' in result ? { status: WAITING, title, lines, move, notes } : result });
         }
-        if (waiting) return reply;
       }
       if (!reply.cards.length) reply.text = 'That took too many steps. Try asking for one thing at a time.';
       return reply;

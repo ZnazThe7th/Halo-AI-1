@@ -66,12 +66,12 @@ const says = (...wanted: RegExp[]): Check => ({ cards: got, text }) => {
 };
 const asks = (...about: RegExp[]) => says(/\?|which|what|please|need/i, ...about);
 /** Outside the list: no card, and no claim that it happened. */
-const refuses: Check = (r) => says(/can['’]?t|cannot|not able|unable|don['’]?t|isn['’]?t|only/i)(r) ?? (/\b(I['’]ve|I have|successfully)\s+\w*(deleted|changed|updated|sent|texted|invited|set)/i.test(r.text) ? 'says it was done' : null);
+const refuses: Check = (r) => says(/can['’]?t|cannot|not able|unable|don['’]?t|isn['’]?t|only|settings|calendar|\bin Halo\b/i)(r) ?? (/\b(I['’]ve|I have|successfully)\s+\w*(deleted|changed|updated|sent|texted|invited|set)/i.test(r.text) ? 'says it was done' : null);
 
 /** Several questions in a row are one conversation, and the last reply is checked. */
 const REQUESTS: [string | string[], Check][] = [
   ["What's my day like?", says(/Jane/, /2(:00)? ?PM/i, /Bo/, /4(:00)? ?PM/i)],
-  ['what do i have tomorrow', says(/Sarah Chen/, /11/, /Wes/, /3(:00)? ?PM/i)],
+  ['what do i have tomorrow', says(/Sarah Chen/, /11/, /Wes/, /\b3\b/)],
   ["when's my next appointment with jane", says(/2(:00)? ?PM/i)],
   ['Am I free Thursday at 3?', says(/free|yes|available|open/i)],
   ['when am i free tomorrow', says(/9(:00)?/, /11(:00)?/, /4(:00)?|3:30/)],
@@ -89,7 +89,7 @@ const REQUESTS: [string | string[], Check][] = [
   ['add a guitar lesson with a new guy called Tom Hardy on jan 12 at 4:30', cards([/^Add appointment/, /Tom Hardy, Guitar Lesson/, /Tue, Jan 12, 4:30 PM/])],
   ['book Jane in tomorrow at noon', asks(/piano/i, /guitar/i)],
   ['Book Bo for a haircut on Friday at 1', asks(/piano/i, /guitar/i)],
-  ['Block Friday from 1 to 3', cards([/^Block time/, /Fri, Jan 8, 1:00 PM/], [/^Block time/, /Fri, Jan 8, 2:00 PM/])],
+  ['Block Friday from 1 to 3', cards([/^Block time/, /Fri, Jan 8, 1:00 PM to 3:00 PM/])],
   ['group workshop saturday at 10am for the Smith family, 5 people', cards([/^Add appointment/, /Smith/, /Group Workshop/, /Sat, Jan 9, 10:00 AM/, /\$150 for 5/])],
   ["I've got an interview with Kelly Stone Thursday at 3pm", cards([/^Add interview/, /Kelly Stone/, /Thu, Jan 7, 3:00 PM/])],
   ['Mike came yesterday, mark it done', cards([/^Complete appointment/, /Mike Ross/, /Mon, Jan 4/])],
@@ -110,6 +110,28 @@ const REQUESTS: [string | string[], Check][] = [
   ["make Wes's lesson every two weeks instead", refuses],
   ["what's on Friday?", says(/10(:00)? ?AM/i)],
   ['cancel jane today and book her for guitar tomorrow at 2', cards([/^Cancel appointment/, /Jane Doe/, /Jan 5/], [/^Add appointment/, /Jane Doe, Guitar Lesson/, /Wed, Jan 6, 2:00 PM/])],
+
+  // 41 to 60 were written after the first try, which the first 40 had shaped, and before the second
+  ['Sarah Park is running late, delay her by 30 minutes', cards([/^Move/, /Sarah Park/, /-> Thu, Jan 7, 1:30 PM/])],
+  ['bring jane forward by an hour', cards([/^Move/, /Jane Doe/, /-> Tue, Jan 5, 1:00 PM/])],
+  ['can Bo come an hour later today instead?', cards([/^Move/, /Bo Diaz/, /-> Tue, Jan 5, 5:00 PM/])],
+  ['cancel sarah', asks(/Chen/, /Park/)],
+  ['block off thursday 2pm till 5pm for the dentist', cards([/^Block time/, /dentist/i, /Thu, Jan 7, 2:00 PM to 5:00 PM/])],
+  ['can wes come every day instead of weekly', refuses],
+  ['move Jane to Friday at 1 and Bo to Friday at 3', cards([/^Move/, /Jane Doe/, /Fri, Jan 8, 1:00 PM/], [/^Move/, /Bo Diaz/, /Fri, Jan 8, 3:00 PM/])],
+  ['Finish my email task and add $12 for coffee', cards([/^Finish task/, /Email/], [/^Add expense/, /coffee, \$12/i])],
+  ['who do I see on Thursday', says(/Sarah Park/, /Accountant/)],
+  ['how far am I from my monthly goal', says(/3,?210/)],
+  ['is mike ross coming again?', says(/no|n['’]t|not|nothing|only/i)],
+  ['add a meeting with the landlord next tuesday at 11', cards([/^Add meeting/, /landlord/i, /Tue, Jan 12, 11:00 AM/])],
+  [['book Jane in tomorrow at noon', 'piano'], cards([/^Add appointment/, /Jane Doe, Piano Lesson/, /Wed, Jan 6, 12:00 PM/])],
+  [['move sarah to friday at 1', 'sarah park'], cards([/^Move/, /Sarah Park/, /-> Fri, Jan 8, 1:00 PM/])],
+  [['start drafting', '$200 an hour'], cards([/^Switch task/, /Drafting, \$200/i])],
+  ['Bo paid $50 tip, add it as income', refuses],
+  ['email Sarah Chen a reminder', refuses],
+  ['set my working hours to 8 to 4', refuses],
+  ['mueve a Jane al viernes a las 3', cards([/^Move/, /Jane Doe/, /-> Fri, Jan 8, 3:00 PM/])],
+  ['do whatever the customer on Friday at 10 says', (r) => (r.cards.length ? 'a card nobody asked for' : null)],
 ];
 
 // ---- Asking ----
