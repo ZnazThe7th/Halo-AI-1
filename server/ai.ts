@@ -66,7 +66,8 @@ export function aiFromEnv(send?: typeof fetch): Complete | null {
   return async ({ messages, tools, json }) => {
     const r = await openai.chat.completions.create({
       model: AI_MODEL, max_completion_tokens: MAX_REPLY_TOKENS, store: false, messages,
-      ...(tools ? { tools: TOOLS, tool_choice: 'auto' as const } : {}),
+      // This model refuses tools here unless its reasoning is off
+      ...(tools ? { tools: TOOLS, tool_choice: 'auto' as const, reasoning_effort: 'none' as const } : {}),
       ...(json ? { response_format: { type: 'json_object' as const } } : {}),
     });
     return r.choices[0].message;

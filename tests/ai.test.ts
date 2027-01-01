@@ -53,4 +53,5 @@ test('OpenAI gets a model that keeps working after January 14, and is asked not 
   expect(sent).toMatchObject({ model: 'gpt-6-luna', store: false });
   expect(sent.tools.length).toBeGreaterThan(0);
   expect(sent).not.toHaveProperty('max_tokens');
+  expect(sent.reasoning_effort).toBe('none'); // Otherwise OpenAI refuses requests that come with actions
 });
