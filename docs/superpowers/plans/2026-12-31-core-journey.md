@@ -37,7 +37,7 @@
 - [x] 10. Browser test of the whole journey with separate owner and customer browsers
 - [x] 11. Critique, reference study and before/after designs. **STOP for approval**
 - [x] 12. Build the approved designs, then motion
-- [ ] 13. Final proof against every check, including failures
+- [x] 13. Final proof against every check, including failures. Still open: the owner trying it on a real phone, which needs the live setup steps first
 
 ## Review focus
 
