@@ -15,19 +15,19 @@ const OnboardingTutorial: React.FC<OnboardingTutorialProps> = ({ ownerName, busi
       title: `Welcome, ${ownerName}`,
       subtitle: `Let's get ${businessName} set up for success.`,
       description: "Halo is more than just a calendar. It's an intelligent OS designed to handle your scheduling, clients, and finances automatically.",
-      icon: <Sparkles className="w-12 h-12 text-orange-600" />
+      icon: <Sparkles className="w-12 h-12 text-orange-700 dark:text-orange-600" />
     },
     {
       title: "Smart Scheduling",
       subtitle: "Never double-book again.",
       description: "Your calendar is aware of your preferences. It handles recurrence, conflicts, and even time zones effortlessly.",
-      icon: <Calendar className="w-12 h-12 text-blue-500" />
+      icon: <Calendar className="w-12 h-12 text-blue-700 dark:text-blue-500" />
     },
     {
       title: "Client Intelligence",
       subtitle: "Know your customers better.",
       description: "Halo uses AI to summarize client history and suggest talking points before every appointment.",
-      icon: <Users className="w-12 h-12 text-emerald-500" />
+      icon: <Users className="w-12 h-12 text-emerald-800 dark:text-emerald-500" />
     }
   ];
 
@@ -40,9 +40,9 @@ const OnboardingTutorial: React.FC<OnboardingTutorialProps> = ({ ownerName, busi
   };
 
   return (
-    <div className="fixed inset-0 z-[60] bg-black flex flex-col items-center justify-center overflow-hidden">
+    <div className="fixed inset-0 z-[60] bg-zinc-50 dark:bg-black flex flex-col items-center justify-center overflow-hidden">
         {/* Animated Background */}
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-zinc-900 via-black to-black opacity-80"></div>
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-white dark:from-zinc-900 via-black to-zinc-50 dark:to-black opacity-80"></div>
         <div className="absolute top-0 right-0 w-[800px] h-[800px] bg-orange-600/5 blur-[150px] rounded-full pointer-events-none animate-pulse"></div>
 
         <div className="relative z-10 max-w-4xl w-full p-8 grid grid-cols-1 md:grid-cols-2 gap-12 items-center">
@@ -51,7 +51,7 @@ const OnboardingTutorial: React.FC<OnboardingTutorialProps> = ({ ownerName, busi
             <div className="hidden md:flex justify-center">
                  <div className="w-full aspect-square relative">
                       <div className="absolute inset-0 bg-gradient-to-tr from-orange-600 to-purple-600 rounded-full blur-[100px] opacity-20"></div>
-                      <div className="relative z-10 bg-zinc-900 border border-zinc-800 aspect-square flex items-center justify-center p-12 shadow-2xl transform transition-all duration-500 rotate-3 hover:rotate-0">
+                      <div className="relative z-10 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 aspect-square flex items-center justify-center p-12 shadow-2xl transform transition-all duration-500 rotate-3 hover:rotate-0">
                            {slides[step].icon}
                       </div>
                       {/* Decorative elements based on step */}
@@ -67,13 +67,13 @@ const OnboardingTutorial: React.FC<OnboardingTutorialProps> = ({ ownerName, busi
             <div className="space-y-8">
                 <div className="flex gap-2 mb-4">
                     {slides.map((_, i) => (
-                        <div key={i} className={`h-1 flex-1 transition-all duration-500 ${i <= step ? 'bg-orange-600' : 'bg-zinc-800'}`}></div>
+                        <div key={i} className={`h-1 flex-1 transition-all duration-500 ${i <= step ? 'bg-orange-600' : 'bg-zinc-100 dark:bg-zinc-800'}`}></div>
                     ))}
                 </div>
 
                 <div className="animate-fade-in key={step}"> {/* Key ensures re-animation */}
-                    <h2 className="text-4xl font-bold text-white mb-2">{slides[step].title}</h2>
-                    <h3 className="text-xl text-zinc-400 mb-6">{slides[step].subtitle}</h3>
+                    <h2 className="text-4xl font-bold text-zinc-900 dark:text-white mb-2">{slides[step].title}</h2>
+                    <h3 className="text-xl text-zinc-600 dark:text-zinc-400 mb-6">{slides[step].subtitle}</h3>
                     <p className="text-zinc-500 leading-relaxed text-lg">{slides[step].description}</p>
                 </div>
 
@@ -88,7 +88,7 @@ const OnboardingTutorial: React.FC<OnboardingTutorialProps> = ({ ownerName, busi
                     {step < slides.length - 1 && (
                         <button 
                             onClick={onComplete}
-                            className="px-6 py-4 text-zinc-500 font-bold uppercase tracking-widest hover:text-white transition-colors text-xs"
+                            className="px-6 py-4 text-zinc-500 font-bold uppercase tracking-widest hover:text-zinc-900 dark:hover:text-white transition-colors text-xs"
                         >
                             Skip Tutorial
                         </button>

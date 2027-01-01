@@ -9,6 +9,8 @@ BEGIN;
 
 ALTER TABLE user_data ADD COLUMN IF NOT EXISTS revision INTEGER NOT NULL DEFAULT 1;
 ALTER TABLE user_data ADD COLUMN IF NOT EXISTS booking_slug TEXT;
+-- Each sign-in's own background color and design.
+ALTER TABLE user_data ADD COLUMN IF NOT EXISTS look JSONB;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_user_data_booking_slug ON user_data(booking_slug);
 
 -- Only a hash of each session is stored, so a leaked table can't be used to sign in.

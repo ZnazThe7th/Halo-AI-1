@@ -7,6 +7,7 @@ import { authRoutes, currentEmail } from './auth.js';
 import { Db } from './db.js';
 import { mailerFromEnv, type SendMail } from './email.js';
 import { errorHandler, HttpError, route } from './http.js';
+import { lookRoutes } from './look.js';
 import { publicRoutes } from './public.js';
 import { savepointRoutes } from './savepoints.js';
 
@@ -33,6 +34,7 @@ export function createApp(options: Options = {}): express.Express {
   authRoutes(app, deps);
   publicRoutes(app, deps);
   savepointRoutes(app, deps);
+  lookRoutes(app, deps);
   aiRoutes(app, deps);
 
   app.get('/api/load', route(async (req, res) => {

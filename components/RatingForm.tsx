@@ -67,8 +67,8 @@ const RatingForm: React.FC<RatingFormProps> = ({
               <Star
                 className={`w-6 h-6 ${
                   star <= (hovered || rating)
-                    ? 'fill-yellow-500 text-yellow-500'
-                    : 'text-zinc-400'
+                    ? 'fill-yellow-500 text-yellow-800 dark:text-yellow-500'
+                    : 'text-zinc-600 dark:text-zinc-400'
                 }`}
               />
             </button>
@@ -85,18 +85,18 @@ const RatingForm: React.FC<RatingFormProps> = ({
 
   return (
     <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="bg-zinc-950 border border-zinc-800 p-6 lg:p-8 max-w-md w-full relative">
+      <div className="bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 p-6 lg:p-8 max-w-md w-full relative">
         <button
           onClick={onCancel}
-          className="absolute top-4 right-4 text-zinc-500 hover:text-white transition-colors"
+          className="absolute top-4 right-4 text-zinc-500 hover:text-zinc-900 dark:hover:text-white transition-colors"
         >
           <X className="w-5 h-5" />
         </button>
 
-        <h2 className="text-xl font-bold text-white uppercase tracking-wider mb-2">
+        <h2 className="text-xl font-bold text-zinc-900 dark:text-white uppercase tracking-wider mb-2">
           Rate Your Experience
         </h2>
-        <p className="text-sm text-zinc-400 mb-6">
+        <p className="text-sm text-zinc-600 dark:text-zinc-400 mb-6">
           Help us improve by rating your experience with {clientName}
         </p>
 
@@ -118,7 +118,7 @@ const RatingForm: React.FC<RatingFormProps> = ({
                 <select
                   value={selectedStaffId}
                   onChange={(e) => setSelectedStaffId(e.target.value)}
-                  className="w-full bg-zinc-900 border border-zinc-800 p-3 text-white focus:border-orange-600 outline-none"
+                  className="w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-3 text-zinc-900 dark:text-white focus:border-orange-600 outline-none"
                 >
                   <option value="">Select staff member (optional)</option>
                   {staff.map((s) => (
@@ -147,7 +147,7 @@ const RatingForm: React.FC<RatingFormProps> = ({
               value={comment}
               onChange={(e) => setComment(e.target.value)}
               placeholder="Share your feedback..."
-              className="w-full bg-zinc-900 border border-zinc-800 p-3 text-white placeholder-zinc-600 focus:border-orange-600 outline-none resize-none"
+              className="w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-3 text-zinc-900 dark:text-white placeholder-zinc-500 dark:placeholder-zinc-600 focus:border-orange-600 outline-none resize-none"
               rows={3}
             />
           </div>
@@ -156,7 +156,7 @@ const RatingForm: React.FC<RatingFormProps> = ({
             <button
               type="button"
               onClick={onCancel}
-              className="flex-1 bg-zinc-900 border border-zinc-800 text-white hover:bg-zinc-800 transition-colors uppercase font-bold text-xs tracking-widest py-3"
+              className="flex-1 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors uppercase font-bold text-xs tracking-widest py-3"
             >
               Cancel
             </button>

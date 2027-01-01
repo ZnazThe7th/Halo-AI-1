@@ -12,16 +12,19 @@ import SavePointsView from './components/SavePointsView';
 import LoginView from './components/LoginView';
 import OnboardingTutorial from './components/OnboardingTutorial';
 import AIChatPanel from './components/AIChatPanel'; // Import Chat Panel
+import Wallpaper from './components/Wallpaper';
 import HaloLogo from './components/HaloLogo';
 import Notice, { type NoticeContent } from './components/Notice';
 import { PWAInstallPrompt, OfflineIndicator } from './components/PWAInstallPrompt';
 import { useAuth } from './services/authContext';
 import { useAccount } from './services/useAccount';
+import { useApplyLook, useLook } from './services/useLook';
 import { demoAccount } from './services/demoData';
 import { onlineBooking } from './services/onlineBooking';
 import { AppSnapshot } from './services/snapshotMigration';
 import { createBookingLink, requestRating } from './services/apiService';
 import { addBooking, publicBusiness } from './shared/booking';
+import { DEFAULT_LOOK, paletteFor } from './shared/look';
 import { appointmentPrice, earnings } from './shared/money';
 import { appointmentsOn, availableSlots, openDays } from './shared/scheduling';
 import { LayoutDashboard, Users, Calendar as CalendarIcon, Settings, Briefcase, Sparkles, Globe, LogOut, HardDrive, BookOpen } from 'lucide-react';
@@ -76,14 +79,12 @@ const App: React.FC = () => {
   // Chat State
   const [isChatOpen, setIsChatOpen] = useState(false);
 
-  // Apply Theme Effect
-  useEffect(() => {
-    if (businessProfile.themePreference === 'dark') {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-    }
-  }, [businessProfile.themePreference]);
+  // Each sign-in has its own look. Until one is chosen, the day or night setting from before still counts.
+  const ownLook = useLook(email);
+  const look = useMemo(
+    () => ownLook.look ?? { ...DEFAULT_LOOK, color: businessProfile.themePreference === 'light' ? '#ffffff' : DEFAULT_LOOK.color },
+    [ownLook.look, businessProfile.themePreference]);
+  useApplyLook(currentView === ViewState.BOOKING_PUBLIC ? DEFAULT_LOOK : look); // Customers never see it
 
   // Browser calendar reminders (10 minutes before start time)
   useEffect(() => {
@@ -154,6 +155,7 @@ const App: React.FC = () => {
     const saved = await sync.current?.flush();
     if (saved === false && !confirm('Some changes on this device have not been saved to your account. Sign out and lose them?')) return;
     sync.current?.forget();
+    await ownLook.forget();
     await logout();
     setAll({});
     setBookingSlug(null);
@@ -245,6 +247,7 @@ const App: React.FC = () => {
   };
 
   const exitDemoMode = () => {
+    void ownLook.forget();
     setAll({});
     setIsDemoMode(false);
     navigateTo(ViewState.DASHBOARD);
@@ -409,6 +412,9 @@ const App: React.FC = () => {
           onUpdate={handleUpdateBusiness} 
           onLogout={handleLogout}
           isAuthenticated={isAuthenticated}
+          look={look}
+          onChangeLook={ownLook.change}
+          lookSaveFailed={ownLook.saveFailed}
         />;
 
       case ViewState.SAVE_POINTS:
@@ -492,8 +498,9 @@ const App: React.FC = () => {
     : <span className="w-10 h-10 flex items-center justify-center bg-brand rounded-[10px]"><HaloLogo size={32} /></span>;
 
   return (
-    <div className={`min-h-dvh font-sans text-zinc-900 dark:text-white ${ownSpacing ? 'bg-page' : 'bg-zinc-50 dark:bg-black'}`}>
-      <aside className="hidden lg:flex flex-col fixed inset-y-0 left-0 z-30 w-60 px-3 pt-7 pb-6 bg-raise overflow-y-auto">
+    <div className={`relative isolate min-h-dvh font-sans text-zinc-900 dark:text-white ${ownSpacing ? 'bg-page' : 'bg-zinc-50 dark:bg-black'}`}>
+      {look.design && <Wallpaper key={look.design} design={look.design} dark={paletteFor(look).dark} />}
+      <aside className="hidden lg:flex flex-col fixed inset-y-0 left-0 z-30 w-60 px-3 pt-7 pb-6 bg-panel overflow-y-auto">
         <button onClick={() => openScreen(ViewState.DASHBOARD)} className="row-press flex items-center gap-3 px-3 py-1.5 mb-5 rounded-xl text-ink">
           {logo}<span className="text-xl font-bold tracking-[-0.014em]">Halo</span>
         </button>

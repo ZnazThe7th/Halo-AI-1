@@ -1,5 +1,6 @@
 /** Everything the browser asks Halo's server for. Always same-origin: Vite forwards /api in development. */
 import type { AccountData } from '../shared/merge';
+import type { Look } from '../shared/look';
 import type { BookingRequest, PublicBusiness } from '../shared/booking';
 import { getDeviceFingerprint } from './deviceFingerprint';
 import type { SyncApi } from './sync';
@@ -62,6 +63,11 @@ export const accountApi: SyncApi = {
     return { kind: 'ok', revision: r.data!.revision };
   },
 };
+
+// ---- Look ----
+
+export const getLook = () => request<{ look: Look | null }>('GET', '/look');
+export const saveLook = (look: Look) => request<{ look: Look }>('PUT', '/look', look);
 
 // ---- Customer links ----
 

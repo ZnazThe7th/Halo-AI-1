@@ -54,9 +54,9 @@ const ClientList: React.FC<ClientListProps> = ({ clients, onSelectClient, onAddC
 
   return (
     <div className="p-4 lg:p-8 max-w-7xl mx-auto">
-      <header className="mb-6 lg:mb-10 border-b border-zinc-800 pb-4 lg:pb-6 flex flex-col md:flex-row md:justify-between md:items-end gap-4 lg:gap-6">
+      <header className="mb-6 lg:mb-10 border-b border-zinc-200 dark:border-zinc-800 pb-4 lg:pb-6 flex flex-col md:flex-row md:justify-between md:items-end gap-4 lg:gap-6">
         <div>
-          <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold text-white uppercase tracking-wider mb-2">Client Roster</h1>
+          <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold text-zinc-900 dark:text-white uppercase tracking-wider mb-2">Client Roster</h1>
           <p className="text-zinc-500">Manage your relationships and history.</p>
         </div>
         <div className="flex flex-col sm:flex-row gap-3">
@@ -73,7 +73,7 @@ const ClientList: React.FC<ClientListProps> = ({ clients, onSelectClient, onAddC
               !isAuthenticated ? 'opacity-50 cursor-not-allowed' : ''
             }`}
           >
-            {linkCopied ? <Check className="w-4 h-4 text-green-500 flex-shrink-0" /> : <Copy className="w-4 h-4 flex-shrink-0" />}
+            {linkCopied ? <Check className="w-4 h-4 text-green-800 dark:text-green-500 flex-shrink-0" /> : <Copy className="w-4 h-4 flex-shrink-0" />}
             <span>{linkCopied ? 'Copied' : 'Copy Booking Link'}</span>
             {linkCopied && <div className="absolute inset-x-0 bottom-0 h-0.5 bg-green-500"></div>}
           </button>
@@ -101,16 +101,16 @@ const ClientList: React.FC<ClientListProps> = ({ clients, onSelectClient, onAddC
           <input 
             type="text" 
             placeholder="SEARCH CLIENTS..." 
-            className="w-full bg-zinc-900 border border-zinc-800 pl-12 pr-4 py-4 text-white placeholder-zinc-600 focus:border-orange-600 outline-none uppercase tracking-wide text-sm font-bold"
+            className="w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 pl-12 pr-4 py-4 text-zinc-900 dark:text-white placeholder-zinc-500 dark:placeholder-zinc-600 focus:border-orange-600 outline-none uppercase tracking-wide text-sm font-bold"
             value={searchTerm}
             onChange={e => setSearchTerm(e.target.value)}
           />
       </div>
 
-      <div className="bg-zinc-900 border border-zinc-800">
+      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
         <div className="overflow-x-auto">
             <table className="w-full text-left">
-                <thead className="bg-black border-b border-zinc-800">
+                <thead className="bg-zinc-50 dark:bg-black border-b border-zinc-200 dark:border-zinc-800">
                     <tr>
                         <th className="p-3 sm:p-4 lg:p-6 text-xs font-bold uppercase tracking-widest text-zinc-500">Name</th>
                         <th className="p-3 sm:p-4 lg:p-6 text-xs font-bold uppercase tracking-widest text-zinc-500 hidden sm:table-cell">Contact</th>
@@ -118,11 +118,11 @@ const ClientList: React.FC<ClientListProps> = ({ clients, onSelectClient, onAddC
                         <th className="p-3 sm:p-4 lg:p-6 text-xs font-bold uppercase tracking-widest text-zinc-500">Action</th>
                     </tr>
                 </thead>
-                <tbody className="divide-y divide-zinc-800">
+                <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
                     {filteredClients.length > 0 ? filteredClients.map(client => (
-                        <tr key={client.id} className="hover:bg-zinc-800/50 transition-colors group">
-                            <td className="p-3 sm:p-4 lg:p-6 font-medium text-white text-base sm:text-lg flex items-center gap-2 sm:gap-3">
-                                <div className="w-8 h-8 bg-zinc-800 rounded-full flex items-center justify-center text-zinc-500 font-bold text-xs border border-zinc-700 flex-shrink-0">
+                        <tr key={client.id} className="hover:bg-zinc-100/50 dark:hover:bg-zinc-800/50 transition-colors group">
+                            <td className="p-3 sm:p-4 lg:p-6 font-medium text-zinc-900 dark:text-white text-base sm:text-lg flex items-center gap-2 sm:gap-3">
+                                <div className="w-8 h-8 bg-zinc-100 dark:bg-zinc-800 rounded-full flex items-center justify-center text-zinc-500 font-bold text-xs border border-zinc-300 dark:border-zinc-700 flex-shrink-0">
                                     {client.name.charAt(0)}
                                 </div>
                                 <div className="min-w-0">
@@ -130,21 +130,21 @@ const ClientList: React.FC<ClientListProps> = ({ clients, onSelectClient, onAddC
                                   <div className="text-xs text-zinc-500 sm:hidden mt-1">{client.email}</div>
                                 </div>
                             </td>
-                            <td className="p-3 sm:p-4 lg:p-6 text-sm text-zinc-400 hidden sm:table-cell">
-                                <div className="text-white mb-1 flex items-center gap-2"><Mail className="w-3 h-3 text-zinc-600 flex-shrink-0"/> <span className="truncate">{client.email}</span></div>
+                            <td className="p-3 sm:p-4 lg:p-6 text-sm text-zinc-600 dark:text-zinc-400 hidden sm:table-cell">
+                                <div className="text-zinc-900 dark:text-white mb-1 flex items-center gap-2"><Mail className="w-3 h-3 text-zinc-600 flex-shrink-0"/> <span className="truncate">{client.email}</span></div>
                                 <div className="text-zinc-500 font-mono flex items-center gap-2"><Phone className="w-3 h-3 text-zinc-600 flex-shrink-0"/> {client.phone}</div>
                             </td>
-                            <td className="p-3 sm:p-4 lg:p-6 text-sm text-zinc-400 font-mono hidden md:table-cell">{client.lastVisit || 'N/A'}</td>
+                            <td className="p-3 sm:p-4 lg:p-6 text-sm text-zinc-600 dark:text-zinc-400 font-mono hidden md:table-cell">{client.lastVisit || 'N/A'}</td>
                             <td className="p-3 sm:p-4 lg:p-6 flex items-center gap-3 sm:gap-6">
                                 <button 
                                     onClick={() => onSelectClient(client)}
-                                    className="text-white font-medium text-sm flex items-center gap-2 group-hover:text-orange-500 transition-colors uppercase tracking-wide"
+                                    className="text-zinc-900 dark:text-white font-medium text-sm flex items-center gap-2 group-hover:text-orange-700 dark:group-hover:text-orange-500 transition-colors uppercase tracking-wide"
                                 >
                                     View Profile <ChevronRight className="w-4 h-4" />
                                 </button>
                                 <button 
                                     onClick={(e) => handleDeleteClick(e, client.id)}
-                                    className="text-zinc-600 hover:text-red-500 transition-colors p-2"
+                                    className="text-zinc-600 hover:text-red-700 dark:hover:text-red-500 transition-colors p-2"
                                     title="Remove Client"
                                 >
                                     <Trash2 className="w-4 h-4" />
@@ -166,17 +166,17 @@ const ClientList: React.FC<ClientListProps> = ({ clients, onSelectClient, onAddC
       {/* Add Client Modal */}
       {isAddModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
-            <div className="bg-zinc-950 border border-zinc-700 w-full max-w-md shadow-2xl">
-                <div className="p-6 border-b border-zinc-800 flex justify-between items-center">
-                    <h3 className="font-bold text-white uppercase tracking-wider">New Client</h3>
-                    <button onClick={() => setIsAddModalOpen(false)} className="text-zinc-500 hover:text-white"><X className="w-5 h-5"/></button>
+            <div className="bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 w-full max-w-md shadow-2xl">
+                <div className="p-6 border-b border-zinc-200 dark:border-zinc-800 flex justify-between items-center">
+                    <h3 className="font-bold text-zinc-900 dark:text-white uppercase tracking-wider">New Client</h3>
+                    <button onClick={() => setIsAddModalOpen(false)} className="text-zinc-500 hover:text-zinc-900 dark:hover:text-white"><X className="w-5 h-5"/></button>
                 </div>
                 <div className="p-6 space-y-4">
                     <div>
                         <label className="block text-xs font-bold text-zinc-500 mb-2 uppercase tracking-widest">Full Name</label>
                         <input 
                             type="text" 
-                            className="w-full bg-zinc-900 border border-zinc-800 p-3 text-white focus:border-orange-600 outline-none"
+                            className="w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-3 text-zinc-900 dark:text-white focus:border-orange-600 outline-none"
                             value={newClient.name}
                             onChange={e => setNewClient({...newClient, name: e.target.value})}
                         />
@@ -185,7 +185,7 @@ const ClientList: React.FC<ClientListProps> = ({ clients, onSelectClient, onAddC
                         <label className="block text-xs font-bold text-zinc-500 mb-2 uppercase tracking-widest">Email Address</label>
                         <input 
                             type="email" 
-                            className="w-full bg-zinc-900 border border-zinc-800 p-3 text-white focus:border-orange-600 outline-none"
+                            className="w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-3 text-zinc-900 dark:text-white focus:border-orange-600 outline-none"
                             value={newClient.email}
                             onChange={e => setNewClient({...newClient, email: e.target.value})}
                         />
@@ -194,7 +194,7 @@ const ClientList: React.FC<ClientListProps> = ({ clients, onSelectClient, onAddC
                         <label className="block text-xs font-bold text-zinc-500 mb-2 uppercase tracking-widest">Phone Number</label>
                         <input 
                             type="tel" 
-                            className="w-full bg-zinc-900 border border-zinc-800 p-3 text-white focus:border-orange-600 outline-none font-mono"
+                            className="w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-3 text-zinc-900 dark:text-white focus:border-orange-600 outline-none font-mono"
                             value={newClient.phone}
                             onChange={e => setNewClient({...newClient, phone: e.target.value})}
                         />

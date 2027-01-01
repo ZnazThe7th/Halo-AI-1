@@ -68,13 +68,13 @@ export const PWAInstallPrompt: React.FC = () => {
 
   return (
     <div className="fixed bottom-4 left-4 right-4 z-[9999] animate-slide-up">
-      <div className="bg-zinc-900 border border-zinc-700 rounded-xl p-4 shadow-2xl flex items-center gap-3 max-w-md mx-auto">
+      <div className="bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded-xl p-4 shadow-2xl flex items-center gap-3 max-w-md mx-auto">
         <div className="w-10 h-10 bg-white/10 rounded-lg flex items-center justify-center flex-shrink-0">
-          <Download size={20} className="text-white" />
+          <Download size={20} className="text-zinc-900 dark:text-white" />
         </div>
         <div className="flex-1 min-w-0">
-          <p className="text-white font-bold text-sm">Install Halo</p>
-          <p className="text-zinc-400 text-xs">Add to home screen for the full experience</p>
+          <p className="text-zinc-900 dark:text-white font-bold text-sm">Install Halo</p>
+          <p className="text-zinc-600 dark:text-zinc-400 text-xs">Add to home screen for the full experience</p>
         </div>
         <button
           onClick={handleInstall}
@@ -84,7 +84,7 @@ export const PWAInstallPrompt: React.FC = () => {
         </button>
         <button
           onClick={handleDismiss}
-          className="p-1 text-zinc-500 hover:text-white transition-colors flex-shrink-0"
+          className="p-1 text-zinc-500 hover:text-zinc-900 dark:hover:text-white transition-colors flex-shrink-0"
         >
           <X size={16} />
         </button>

@@ -1,17 +1,23 @@
 
 import React, { useState } from 'react';
 import { BusinessProfile, Service } from '../types';
-import { Plus, X, Edit3, Trash2, Store, DollarSign, Timer, Calculator, Moon, Sun, Camera, Upload, LogOut, Mail, Bell } from 'lucide-react';
+import type { Look } from '../shared/look';
+import LookPicker from './LookPicker';
+import { Plus, X, Edit3, Trash2, Store, DollarSign, Timer, Calculator, Palette, Camera, Upload, LogOut, Mail, Bell } from 'lucide-react';
 
 interface SettingsViewProps {
   business: BusinessProfile;
   onUpdate: (profile: BusinessProfile) => void;
   onLogout: () => void;
   isAuthenticated: boolean;
+  look: Look;
+  onChangeLook: (look: Look) => void;
+  lookSaveFailed: boolean;
 }
 
-const SettingsView: React.FC<SettingsViewProps> = ({ business, onUpdate, onLogout, isAuthenticated }) => {
+const SettingsView: React.FC<SettingsViewProps> = ({ business, onUpdate, onLogout, isAuthenticated, look, onChangeLook, lookSaveFailed }) => {
   // Modal States
+  const [isLookOpen, setIsLookOpen] = useState(false);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const [editingService, setEditingService] = useState<Service | null>(null);
   const [isServiceModalOpen, setIsServiceModalOpen] = useState(false);
@@ -62,11 +68,6 @@ const SettingsView: React.FC<SettingsViewProps> = ({ business, onUpdate, onLogou
           };
           reader.readAsDataURL(file);
       }
-  };
-
-  const toggleTheme = () => {
-      const newTheme = business.themePreference === 'dark' ? 'light' : 'dark';
-      onUpdate({ ...business, themePreference: newTheme });
   };
 
   const handleCalendarNotificationsToggle = async () => {
@@ -134,39 +135,23 @@ const SettingsView: React.FC<SettingsViewProps> = ({ business, onUpdate, onLogou
         <div>
             <h1 className="text-4xl font-bold text-zinc-900 dark:text-white uppercase tracking-wider mb-2">Settings</h1>
             <p className="text-zinc-500 mb-2">Manage your business profile and service menu.</p>
-            <div className="flex items-center gap-2 text-orange-600 text-xs font-bold uppercase tracking-widest bg-orange-600/10 px-2 py-1 w-fit rounded-sm">
+            <div className="flex items-center gap-2 text-orange-800 dark:text-orange-600 text-xs font-bold uppercase tracking-widest bg-orange-600/10 px-2 py-1 w-fit rounded-sm">
                 <Mail className="w-3 h-3" />
                 {business.email}
             </div>
         </div>
         
-        {/* Appearance Toggle */}
-        <div className="flex flex-col sm:items-end">
-            <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-2">Appearance</p>
-            <button 
-                onClick={toggleTheme}
-                className="flex items-center gap-3 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 px-4 py-2 hover:border-orange-600 dark:hover:border-orange-600 transition-colors"
-            >
-                {business.themePreference === 'dark' ? (
-                    <>
-                        <Moon className="w-4 h-4 text-orange-600" />
-                        <span className="text-xs font-bold uppercase tracking-wide text-white">Night Mode</span>
-                    </>
-                ) : (
-                    <>
-                        <Sun className="w-4 h-4 text-orange-600" />
-                        <span className="text-xs font-bold uppercase tracking-wide text-zinc-900">Day Mode</span>
-                    </>
-                )}
-            </button>
-        </div>
+        <button onClick={() => setIsLookOpen(true)} className="btn btn-quiet btn-small self-start sm:self-auto">
+          <Palette className="w-5 h-5 text-accent" />Change your look
+        </button>
       </header>
+      {isLookOpen && <LookPicker look={look} onChange={onChangeLook} saveFailed={lookSaveFailed} onClose={() => setIsLookOpen(false)} />}
 
       {/* Notifications Section */}
       <section className="mb-12">
         <div className="flex justify-between items-end mb-4">
           <h2 className="text-xl font-bold text-zinc-900 dark:text-white uppercase tracking-wide flex items-center gap-2">
-            <Bell className="w-5 h-5 text-orange-600" /> Notifications
+            <Bell className="w-5 h-5 text-orange-700 dark:text-orange-600" /> Notifications
           </h2>
         </div>
         <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-4 sm:p-6 shadow-sm">
@@ -201,7 +186,7 @@ const SettingsView: React.FC<SettingsViewProps> = ({ business, onUpdate, onLogou
       <section className="mb-12">
         <div className="flex justify-between items-end mb-4">
           <h2 className="text-xl font-bold text-zinc-900 dark:text-white uppercase tracking-wide flex items-center gap-2">
-            <Store className="w-5 h-5 text-orange-600" /> Public Profile
+            <Store className="w-5 h-5 text-orange-700 dark:text-orange-600" /> Public Profile
           </h2>
           <button 
             onClick={() => {
@@ -240,7 +225,7 @@ const SettingsView: React.FC<SettingsViewProps> = ({ business, onUpdate, onLogou
                       {business.avatarUrl ? (
                           <img src={business.avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
                       ) : (
-                          <Camera className="w-8 h-8 text-zinc-400" />
+                          <Camera className="w-8 h-8 text-zinc-600 dark:text-zinc-400" />
                       )}
                   </div>
               </div>
@@ -259,7 +244,7 @@ const SettingsView: React.FC<SettingsViewProps> = ({ business, onUpdate, onLogou
 
                     <p className="text-xs font-bold text-zinc-500 uppercase tracking-widest mb-1">Tax Rate</p>
                     <p className="text-lg text-zinc-800 dark:text-white font-mono flex items-center gap-2">
-                        <Calculator className="w-4 h-4 text-orange-600" />
+                        <Calculator className="w-4 h-4 text-orange-700 dark:text-orange-600" />
                         {business.taxRate}%
                     </p>
                   </div>
@@ -272,7 +257,7 @@ const SettingsView: React.FC<SettingsViewProps> = ({ business, onUpdate, onLogou
       <section className="mb-12">
         <div className="flex justify-between items-end mb-6">
           <h2 className="text-xl font-bold text-zinc-900 dark:text-white uppercase tracking-wide flex items-center gap-2">
-            <DollarSign className="w-5 h-5 text-emerald-500" /> Service Menu
+            <DollarSign className="w-5 h-5 text-emerald-800 dark:text-emerald-500" /> Service Menu
           </h2>
           <button 
             onClick={() => {
@@ -297,7 +282,7 @@ const SettingsView: React.FC<SettingsViewProps> = ({ business, onUpdate, onLogou
                <div className="flex-1">
                   <div className="flex items-center gap-3 mb-1">
                     <h3 className="text-lg font-bold text-zinc-900 dark:text-white uppercase">{service.name}</h3>
-                    <span className="bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400 text-[10px] font-bold px-2 py-0.5 uppercase tracking-wide rounded-sm flex items-center gap-1">
+                    <span className="bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 text-[10px] font-bold px-2 py-0.5 uppercase tracking-wide rounded-sm flex items-center gap-1">
                         <Timer className="w-3 h-3" /> {service.durationMin} min
                     </span>
                   </div>
@@ -306,7 +291,7 @@ const SettingsView: React.FC<SettingsViewProps> = ({ business, onUpdate, onLogou
                
                <div className="flex items-center gap-6">
                   <div className="flex flex-col items-end">
-                    <span className="text-2xl font-bold text-orange-500 font-mono">${service.price}</span>
+                    <span className="text-2xl font-bold text-orange-700 dark:text-orange-500 font-mono">${service.price}</span>
                     {service.pricePerPerson && (
                       <span className="text-xs text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">per person</span>
                     )}
@@ -315,7 +300,7 @@ const SettingsView: React.FC<SettingsViewProps> = ({ business, onUpdate, onLogou
                       <button onClick={() => openEditService(service)} className="p-2 text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors">
                         <Edit3 className="w-4 h-4" />
                       </button>
-                      <button onClick={() => handleDeleteService(service.id)} className="p-2 text-zinc-400 hover:text-red-500 transition-colors">
+                      <button onClick={() => handleDeleteService(service.id)} className="p-2 text-zinc-600 dark:text-zinc-400 hover:text-red-700 dark:hover:text-red-500 transition-colors">
                         <Trash2 className="w-4 h-4" />
                       </button>
                   </div>
@@ -341,7 +326,7 @@ const SettingsView: React.FC<SettingsViewProps> = ({ business, onUpdate, onLogou
                 </div>
                 <button 
                   onClick={onLogout}
-                  className="flex items-center gap-2 px-6 py-3 border border-red-500 text-red-500 hover:bg-red-500 hover:text-white transition-colors font-bold uppercase tracking-widest text-xs"
+                  className="flex items-center gap-2 px-6 py-3 border border-red-500 text-red-700 dark:text-red-500 hover:bg-red-500 hover:text-zinc-900 dark:hover:text-white transition-colors font-bold uppercase tracking-widest text-xs"
                 >
                     <LogOut className="w-4 h-4" /> Sign Out
                 </button>
@@ -351,7 +336,7 @@ const SettingsView: React.FC<SettingsViewProps> = ({ business, onUpdate, onLogou
 
       {/* Edit Profile Modal */}
       {isProfileModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-50 dark:bg-black/50 backdrop-blur-sm animate-in fade-in duration-200">
            <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-700 w-full max-w-md shadow-2xl">
               <div className="p-6 border-b border-zinc-200 dark:border-zinc-800 flex justify-between items-center">
                   <h3 className="font-bold text-zinc-900 dark:text-white uppercase tracking-wider">Edit Profile</h3>
@@ -364,7 +349,7 @@ const SettingsView: React.FC<SettingsViewProps> = ({ business, onUpdate, onLogou
                            {profileForm.avatarUrl ? (
                                <img src={profileForm.avatarUrl} alt="Preview" className="w-full h-full object-cover" />
                            ) : (
-                               <Camera className="w-6 h-6 text-zinc-400" />
+                               <Camera className="w-6 h-6 text-zinc-600 dark:text-zinc-400" />
                            )}
                       </div>
                       <label className="cursor-pointer bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 px-4 py-2 text-xs font-bold uppercase tracking-widest hover:bg-zinc-200 dark:hover:bg-zinc-800 transition-colors text-zinc-900 dark:text-white flex items-center gap-2">
@@ -412,7 +397,7 @@ const SettingsView: React.FC<SettingsViewProps> = ({ business, onUpdate, onLogou
 
       {/* Edit Service Modal */}
       {isServiceModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-50 dark:bg-black/50 backdrop-blur-sm animate-in fade-in duration-200">
            <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-700 w-full max-w-md shadow-2xl">
               <div className="p-6 border-b border-zinc-200 dark:border-zinc-800 flex justify-between items-center">
                   <h3 className="font-bold text-zinc-900 dark:text-white uppercase tracking-wider">{editingService ? 'Edit Service' : 'Add New Service'}</h3>
@@ -443,7 +428,7 @@ const SettingsView: React.FC<SettingsViewProps> = ({ business, onUpdate, onLogou
                       id="pricePerPerson"
                       checked={serviceForm.pricePerPerson || false}
                       onChange={e => setServiceForm({...serviceForm, pricePerPerson: e.target.checked})}
-                      className="w-4 h-4 text-orange-600 bg-zinc-50 dark:bg-zinc-900 border-zinc-300 dark:border-zinc-700 rounded focus:ring-orange-500"
+                      className="w-4 h-4 text-orange-700 dark:text-orange-600 bg-zinc-50 dark:bg-zinc-900 border-zinc-300 dark:border-zinc-700 rounded focus:ring-orange-500"
                     />
                     <label htmlFor="pricePerPerson" className="text-sm text-zinc-900 dark:text-white font-medium cursor-pointer">
                       Price per person (allows multiple clients in same appointment)

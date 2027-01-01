@@ -208,20 +208,20 @@ Keep responses short and actionable.`
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 lg:inset-auto lg:bottom-24 lg:right-8 lg:z-50 lg:w-96 lg:h-[600px] z-50 flex flex-col bg-zinc-950 border-0 lg:border border-zinc-800 shadow-2xl lg:rounded-sm overflow-hidden font-sans">
+    <div className="fixed inset-0 lg:inset-auto lg:bottom-24 lg:right-8 lg:z-50 lg:w-96 lg:h-[600px] z-50 flex flex-col bg-zinc-50 dark:bg-zinc-950 border-0 lg:border border-zinc-200 dark:border-zinc-800 shadow-2xl lg:rounded-sm overflow-hidden font-sans">
         
         {/* Header */}
-        <div className="p-4 border-b border-zinc-800 bg-black flex justify-between items-center">
+        <div className="p-4 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-black flex justify-between items-center">
             <div className="flex items-center gap-3">
-                <div className={`w-8 h-8 flex items-center justify-center rounded-sm ${aiStatus === 'connected' ? 'bg-orange-600' : 'bg-zinc-700'}`}>
+                <div className={`w-8 h-8 flex items-center justify-center rounded-sm ${aiStatus === 'connected' ? 'bg-orange-600' : 'bg-zinc-200 dark:bg-zinc-700'}`}>
                     {aiStatus === 'error' ? (
-                      <AlertTriangle className="w-4 h-4 text-yellow-500" />
+                      <AlertTriangle className="w-4 h-4 text-yellow-800 dark:text-yellow-500" />
                     ) : (
                       <Sparkles className="w-4 h-4 text-black animate-pulse" />
                     )}
                 </div>
                 <div>
-                    <h3 className="text-white font-bold text-sm uppercase tracking-wider">Halo AI</h3>
+                    <h3 className="text-zinc-900 dark:text-white font-bold text-sm uppercase tracking-wider">Halo AI</h3>
                     <div className="flex items-center gap-1.5">
                         <span className={`w-1.5 h-1.5 rounded-full ${
                           aiStatus === 'connected' ? 'bg-green-500' : 
@@ -233,21 +233,21 @@ Keep responses short and actionable.`
                     </div>
                 </div>
             </div>
-            <button onClick={onClose} className="text-zinc-500 hover:text-white transition-colors">
+            <button onClick={onClose} className="text-zinc-500 hover:text-zinc-900 dark:hover:text-white transition-colors">
                 <X className="w-5 h-5" />
             </button>
         </div>
 
         {/* Messages */}
-        <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 space-y-4 bg-zinc-900/50">
+        <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 space-y-4 bg-white dark:bg-zinc-900/50">
             {displayMessages.map((msg) => (
                 <div key={msg.id} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
                     <div className={`max-w-[85%] p-3 text-sm leading-relaxed rounded-sm whitespace-pre-wrap ${
                         msg.role === 'user' 
-                        ? 'bg-zinc-800 text-white border border-zinc-700' 
+                        ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-white border border-zinc-300 dark:border-zinc-700' 
                         : msg.isError
-                        ? 'bg-red-950/50 text-red-200 border border-red-900/50'
-                        : 'bg-orange-600/10 text-zinc-200 border border-orange-900/30'
+                        ? 'bg-red-100 dark:bg-red-950/50 text-red-200 border border-red-300/50 dark:border-red-900/50'
+                        : 'bg-orange-600/10 text-zinc-800 dark:text-zinc-200 border border-orange-300/30 dark:border-orange-900/30'
                     }`}>
                         {msg.text}
                     </div>
@@ -255,8 +255,8 @@ Keep responses short and actionable.`
             ))}
             {isLoading && (
                 <div className="flex justify-start">
-                     <div className="bg-zinc-900 border border-zinc-800 p-3 rounded-sm flex items-center gap-2">
-                        <Loader2 className="w-4 h-4 text-orange-600 animate-spin" />
+                     <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-3 rounded-sm flex items-center gap-2">
+                        <Loader2 className="w-4 h-4 text-orange-700 dark:text-orange-600 animate-spin" />
                         <span className="text-xs text-zinc-500 uppercase tracking-widest">Thinking...</span>
                      </div>
                 </div>
@@ -264,11 +264,11 @@ Keep responses short and actionable.`
         </div>
 
         {/* Input */}
-        <div className="p-4 bg-black border-t border-zinc-800">
-            <div className="flex items-center gap-2 bg-zinc-900 border border-zinc-800 p-2 rounded-sm focus-within:border-orange-600 transition-colors">
+        <div className="p-4 bg-zinc-50 dark:bg-black border-t border-zinc-200 dark:border-zinc-800">
+            <div className="flex items-center gap-2 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-2 rounded-sm focus-within:border-orange-600 transition-colors">
                 <input 
                     type="text" 
-                    className="flex-1 bg-transparent text-white text-sm outline-none px-2 placeholder-zinc-600"
+                    className="flex-1 bg-transparent text-zinc-900 dark:text-white text-sm outline-none px-2 placeholder-zinc-500 dark:placeholder-zinc-600"
                     placeholder="Ask about revenue, add client, or book..."
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
@@ -284,9 +284,9 @@ Keep responses short and actionable.`
                 </button>
             </div>
             <div className="flex justify-center mt-3 gap-3">
-                <button onClick={() => setInput("How is my revenue this month?")} className="text-[10px] text-zinc-500 hover:text-orange-500 uppercase tracking-wide border border-zinc-800 px-2 py-1 rounded-sm">Analytics</button>
-                <button onClick={() => setInput("Add client John Doe 555-0199")} className="text-[10px] text-zinc-500 hover:text-orange-500 uppercase tracking-wide border border-zinc-800 px-2 py-1 rounded-sm">Add Client</button>
-                <button onClick={() => setInput("Book a haircut for tomorrow at 2pm")} className="text-[10px] text-zinc-500 hover:text-orange-500 uppercase tracking-wide border border-zinc-800 px-2 py-1 rounded-sm">Book</button>
+                <button onClick={() => setInput("How is my revenue this month?")} className="text-[10px] text-zinc-500 hover:text-orange-700 dark:hover:text-orange-500 uppercase tracking-wide border border-zinc-200 dark:border-zinc-800 px-2 py-1 rounded-sm">Analytics</button>
+                <button onClick={() => setInput("Add client John Doe 555-0199")} className="text-[10px] text-zinc-500 hover:text-orange-700 dark:hover:text-orange-500 uppercase tracking-wide border border-zinc-200 dark:border-zinc-800 px-2 py-1 rounded-sm">Add Client</button>
+                <button onClick={() => setInput("Book a haircut for tomorrow at 2pm")} className="text-[10px] text-zinc-500 hover:text-orange-700 dark:hover:text-orange-500 uppercase tracking-wide border border-zinc-200 dark:border-zinc-800 px-2 py-1 rounded-sm">Book</button>
             </div>
         </div>
     </div>
