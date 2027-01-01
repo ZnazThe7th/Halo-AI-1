@@ -1,6 +1,6 @@
 # Calendar links
 
-Step 3 of five. Agreed in conversation on 2027-01-01: show Halo in the person's own calendar, and block customers from booking when that calendar is busy. This document is waiting for approval.
+Step 3 of five. Approved on 2027-01-01: show Halo in the person's own calendar, and block customers from booking when that calendar is busy.
 
 ## Why
 
