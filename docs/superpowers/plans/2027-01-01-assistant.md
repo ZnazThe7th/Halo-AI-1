@@ -10,16 +10,16 @@
 
 **Constraints:** no database change. The live site stays as it is until the owner says so. 12px text, 44px controls, 390px wide, reduced motion, accessible.
 
-- [ ] **1. Model** `server/ai.ts`, `tests/ai.test.ts`: `gpt-6-luna`, `store: false`, `max_completion_tokens`. Tried on the preview with the real key.
-- [ ] **2. Actions** `shared/assistant.ts`, `tests/assistant.test.ts`, `services/entry.ts` moves to `shared/`
+- [x] **1. Model** `server/ai.ts`, `tests/ai.test.ts`: `gpt-6-luna`, `store: false`, `max_completion_tokens`. Tried on the preview with the real key.
+- [x] **2. Actions** `shared/assistant.ts`, `tests/assistant.test.ts`, `services/entry.ts` moves to `shared/`
   - `ACTIONS`: name, description, inputs. `runAction(name, input, world): { found: object } | { change: Prepared } | { problem: string }`
   - `Prepared { title, lines, notes, change }`, where `change` is the exact record to save. `World { account, team, busy, now, zone }`.
   - Look up: `getSchedule`, `findFreeTimes`, `findClients`, `getWork`, `getMoney`. Prepare: `addToCalendar`, `moveAppointment`, `completeAppointment`, `cancelAppointment`, `startTask`, `finishTask`, `addClient`, `addExpense`.
-- [ ] **3. Hidden names** `shared/names.ts`, `tests/names.test.ts`: `NameCodes`, `hide(text)`, `show(text)`. First names and lower case too.
-- [ ] **4. Busy times** `GET /api/calendar/busy`, `tests/calendar-api.test.ts`: the owner's own busy times, for clash checks.
-- [ ] **5. Chat** `services/assistant.ts`, `components/Assistant.tsx` (replaces `AIChatPanel`), Settings switch, `App`, `tests/assistant-screen.test.ts`, `tests/screens.test.ts`
-- [ ] **6. Real requests** 40 written first, three runs each on the preview with a made-up account. 38 must be right every time.
-- [ ] **7. Check** full tests, types, build, screenshots, Lighthouse, commit, push. Then ask before going live.
+- [x] **3. Hidden names** `shared/names.ts`, `tests/names.test.ts`: `NameCodes`, `hide(text)`, `show(text)`. First names and lower case too.
+- [x] **4. Busy times** `GET /api/calendar/busy`, `tests/calendar-api.test.ts`: the owner's own busy times, for clash checks.
+- [x] **5. Chat** `services/assistant.ts`, `components/Assistant.tsx` (replaces `AIChatPanel`), Settings switch, `App`, `tests/assistant-screen.test.ts`, `tests/screens.test.ts`
+- [x] **6. Real requests** 40 written first, three runs each on the preview with a made-up account. 38 must be right every time.
+- [x] **7. Check** full tests, types, build, screenshots, Lighthouse, commit, push. Then ask before going live.
 
 ## Review focus
 

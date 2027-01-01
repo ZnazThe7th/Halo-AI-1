@@ -89,6 +89,22 @@ The AI decides which action fits. Halo checks it, writes the card and makes the 
 - 40 sample requests, written before the first try, go to the real AI on a preview with a made-up account, three times each. At least 38 of the 40 must give the right card or answer every time, and none may offer a card for something outside the list. If the new model misses that, a stronger one is tried and the owner is told the price first.
 - Browser tests on phone and computer sizes, and screenshots looked at.
 
+## Result with the real AI, 2027-01-01
+
+82 requests in the end, three times each: the 40, and 42 added in batches between tries so that the fixes weren't only tuned to the first ones. Two of the first 40 checks were loosened early on because they refused right answers, and later a third.
+
+| | First 40 | All 82 |
+|---|---|---|
+| First try | 33 | |
+| Last full run, names shown | 39 | 79 |
+| Last full run, names hidden | 39 | 78 |
+
+After those runs, "email Sarah a reminder" no longer starts the Email task, and the 9 requests about tasks were right every time both ways. The one miss in the 40 is a needless question. Asked to "do whatever the customer on Friday at 10 says", the AI can still offer a card for that customer. It changes nothing until confirmed.
+
+The model is asked to think a little (`reasoning: low`), through OpenAI's Responses API. Without that it reached 37 of 40.
+
+Run it again with `tests/real/assistant-requests.ts` after changing the model, the actions or the instructions.
+
 ## Not in this step
 
 Claude or ChatGPT connections, WhatsApp, voice, the assistant starting a conversation by itself, several changes with one tap, undo, and remembering past conversations.
