@@ -90,6 +90,8 @@ function range(input: Input, w: World): string[] {
   for (let d = from; d <= to && days.length < MAX_RANGE_DAYS; d = addDays(d, 1)) days.push(d);
   return days;
 }
+/** Says so when more was asked than one answer can hold. */
+const upTo = (input: Input, days: string[]) => (typeof input.to === 'string' && isRealDate(input.to) && input.to > days.at(-1)! ? { only: `Up to ${days.at(-1)}. Ask again for later days.` } : {});
 const between = (input: Input, w: World) => {
   const from = typeof input.from === 'string' && isRealDate(input.from) ? input.from : `${zonedNow(w.now, w.zone).date.slice(0, 7)}-01`;
   const to = typeof input.to === 'string' && isRealDate(input.to) ? input.to : zonedNow(w.now, w.zone).date;
@@ -344,7 +346,8 @@ function addExpense(input: Input, w: World): Result {
 
 function getSchedule(input: Input, w: World): Result {
   const { services } = w.account.businessProfile;
-  const days = range(input, w).map((date) => {
+  const asked = range(input, w);
+  const days = asked.map((date) => {
     const elsewhere = busyOn(w.busy ?? [], date, w.zone).map((b) => span(b.start, b.end));
     return {
       date, day: weekday(date),
@@ -354,14 +357,15 @@ function getSchedule(input: Input, w: World): Result {
       ...(elsewhere.length ? { busyElsewhere: elsewhere } : {}),
     };
   }).filter((d) => d.entries.length || 'busyElsewhere' in d);
-  return { found: { days, ...(days.length ? {} : { note: 'Nothing is planned.' }), ...(w.busy ? {} : { warning: 'Other calendars could not be checked.' }) } };
+  return { found: { days, ...upTo(input, asked), ...(days.length ? {} : { note: 'Nothing is planned.' }), ...(w.busy ? {} : { warning: 'Other calendars could not be checked.' }) } };
 }
 
 function findFreeTimes(input: Input, w: World): Result {
   const { workingHours } = w.account.businessProfile;
   const needed = typeof input.minutes === 'number' && input.minutes > 0 ? Math.min(input.minutes, DAY_END) : 30;
   const today = zonedNow(w.now, w.zone);
-  const days = range(input, w).filter((d) => d >= today.date).map((date) => {
+  const asked = range(input, w);
+  const days = asked.filter((d) => d >= today.date).map((date) => {
     const closes = toMinutes(workingHours.end);
     let free = Math.max(toMinutes(workingHours.start), date === today.date ? today.minutes : 0);
     const gaps: string[] = [];
@@ -466,13 +470,18 @@ export function runAction(name: string, input: unknown, world: World): Result {
 export const sameCard = (a: Card, b: Card): boolean =>
   JSON.stringify([a.title, a.lines, a.move, a.notes, a.basis]) === JSON.stringify([b.title, b.lines, b.move, b.notes, b.basis]);
 
+export function nowText({ now, zone }: Pick<World, 'now' | 'zone'>): string {
+  const { date, minutes } = zonedNow(now, zone);
+  return `${weekday(date)}, ${date}, ${minuteText(minutes)}`;
+}
+
 /** What the AI is told before each question. */
 export function instructions(w: World): string {
   const b = w.account.businessProfile;
   const today = zonedNow(w.now, w.zone);
   const rates = (types: TaskType[]) => list(types.map((t) => `${t.name} (${formatMoney(t.rate)} an hour)`)) || 'none yet';
   return `You are Halo's assistant. Halo is an app where a person runs their appointments, clients, paid tasks and expenses.
-Now: ${weekday(today.date)}, ${today.date}, ${minuteText(today.minutes)}.
+Now: ${nowText(w)}.
 Coming days: ${Array.from({ length: 14 }, (_, i) => addDays(today.date, i + 1)).map((d) => `${weekday(d).slice(0, 3)} ${d}`).join(', ')}.
 Business: ${b.name || 'not named'}. Working hours: ${formatTime(b.workingHours.start)} to ${formatTime(b.workingHours.end)}.
 Services: ${list(b.services.map((s) => `${s.name} (${s.durationMin} min, ${formatMoney(s.price)}${s.pricePerPerson ? ' a person' : ''})`)) || 'none yet'}.

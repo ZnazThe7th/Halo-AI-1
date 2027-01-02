@@ -75,9 +75,15 @@ async function sources(deps: CalendarDeps, email: string, timezone: string, maxA
   }));
 }
 
+/** When the person is busy elsewhere, and whether every calendar could be read. */
+export async function busyTimes(deps: CalendarDeps, email: string, timezone: string, maxAge: number): Promise<{ checked: boolean; busy: Busy[] }> {
+  const list = await sources(deps, email, timezone, maxAge);
+  return { checked: list.every((s) => !s.failing_since), busy: list.flatMap((s) => s.busy) };
+}
+
 /** When the person is busy elsewhere, for the booking page. */
 export const busyElsewhere = async (deps: CalendarDeps, account: { email: string; businessProfile: { timezone?: string } | null }, maxAge: number): Promise<Busy[]> =>
-  (await sources(deps, account.email, account.businessProfile?.timezone || 'UTC', maxAge)).flatMap((s) => s.busy);
+  (await busyTimes(deps, account.email, account.businessProfile?.timezone || 'UTC', maxAge)).busy;
 
 export function calendarRoutes(app: Express, deps: CalendarDeps): void {
   const { db, now } = deps;
@@ -139,8 +145,7 @@ export function calendarRoutes(app: Express, deps: CalendarDeps): void {
   /** For the owner's own clash checks. Customers only ever see which times are free. */
   app.get('/api/calendar/busy', route(async (req, res) => {
     const email = await currentEmail(req, deps);
-    const list = await sources(deps, email, await zoneOf(email), LOOKING_MS);
-    res.json({ checked: list.every((s) => !s.failing_since), busy: list.flatMap((s) => s.busy) });
+    res.json(await busyTimes(deps, email, await zoneOf(email), LOOKING_MS));
   }));
 
   app.post('/api/calendar/sources', route(async (req, res) => {

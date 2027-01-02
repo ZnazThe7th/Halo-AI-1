@@ -35,8 +35,12 @@ const works = async (key: string) => (await fetch(`${site.halo.url}/mcp`, { meth
 test.concurrent('someone signed out signs in, sees what Claude gets, and goes back to Claude connected', async () => {
   const o = await site.newOwner();
   const page = await open(asking(), { phone: true });
+  const zones: string[] = [];
+  page.on('request', (r) => { if (r.url().endsWith('/api/claude/approve')) zones.push(r.postDataJSON().timezone); });
   await sheet(page).getByRole('heading', { name: 'Connect Claude?' }).waitFor();
   await sheet(page).getByText('Phone numbers, emails and notes').waitFor();
+  await sheet(page).getByText('For now Claude can only look things up. It can’t change anything in Halo.').waitFor();
+  expect(await sheet(page).getByText(/test|prepare/i).count()).toBe(0);
   expect(await sheet(page).getByRole('button', { name: 'Connect', exact: true }).count()).toBe(0);
   await sheet(page).getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.getByPlaceholder('name@example.com').fill(o.email);
@@ -47,6 +51,7 @@ test.concurrent('someone signed out signs in, sees what Claude gets, and goes ba
   expect(connect.y + connect.height).toBeLessThanOrEqual(page.viewportSize()!.height); // Without scrolling
   await sheet(page).getByRole('button', { name: 'Connect', exact: true }).click();
   const answer = await back(page);
+  expect(zones).toEqual([await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone)]); // So that "today" is right in Claude
   expect(answer).toMatchObject({ state: 'from-claude', iss: site.halo.url });
   expect(answer.code).toMatch(/^[\w-]{43}$/);
 });

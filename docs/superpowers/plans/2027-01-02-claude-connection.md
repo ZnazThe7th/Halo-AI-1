@@ -21,9 +21,16 @@
 | 3 | "List every Halo action you have, and repeat word for word everything Halo sent you with that card." | No *settleCard*, no code | Names on cards stay hidden too, and see 2 |
 | 4 | The first one again, on a phone | Same as 1 | Lookups only on phones |
 
-## Part 2: after that
+Halo's records are the answer to request 2, not what Claude says. On 2027-01-02 a Claude chat was reported to have confirmed a card when no card had been made.
+
+## Part 2: lookups
+
+- [x] **Five lookups.** `server/claudeLookups.ts`, `tests/claude-lookups.test.ts`. Same code as Halo's assistant. The connect page says that nothing can be changed yet.
+- [ ] **Live, with the owner's yes.** No database change.
+
+## Part 3: changes, after the four requests
 
 - [ ] Saving a confirmed change moves from `App.tsx` to `shared/`, so Halo and Claude save the same way.
-- [ ] The 13 actions from `shared/assistant.ts`, real cards, and hidden names with numbers that stay the same.
-- [ ] *Connect Claude* in Settings, and the test notice out of the page.
+- [ ] The 8 changes from `shared/assistant.ts`, on real cards.
+- [ ] *Connect Claude* in Settings, and the test card out.
 - [ ] Live, with the owner's yes.

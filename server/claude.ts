@@ -1,7 +1,8 @@
 /** Lets a person's own Claude into their Halo account, following the published standard: OAuth 2.1 with PKCE. */
 import { createHash, randomBytes } from 'node:crypto';
 import express, { type Express, type Request, type Response } from 'express';
-import { currentEmail, type AuthDeps } from './auth.js';
+import { currentEmail } from './auth.js';
+import { rememberTimezone, type CalendarDeps } from './calendar.js';
 import { answerClaude, showsCards } from './claudeTools.js';
 import { sha256 } from './db.js';
 import { HttpError, route } from './http.js';
@@ -48,7 +49,7 @@ function checked(asked: Record<string, unknown>, address: string) {
   return { clientId, challenge, state: text(asked.state) };
 }
 
-export function claudeRoutes(app: Express, deps: AuthDeps): void {
+export function claudeRoutes(app: Express, deps: CalendarDeps): void {
   const { db, now } = deps;
   const table = () => db().client.from('claude_connections');
   const inMs = (ms: number) => new Date(now().getTime() + ms).toISOString();
@@ -81,6 +82,7 @@ export function claudeRoutes(app: Express, deps: AuthDeps): void {
     if (req.body.allow === true) {
       const email = await currentEmail(req, deps);
       await db().limit('claude-connect', email, 20, 60 * 60);
+      await rememberTimezone(deps, email, req.body.timezone); // So that "today" is right in Claude
       const unfinished = await table().delete().eq('code_used', false).lt('code_expires_at', now().toISOString());
       if (unfinished.error) throw unfinished.error;
       const code = secret();

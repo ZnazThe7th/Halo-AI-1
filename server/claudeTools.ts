@@ -1,12 +1,13 @@
-/** What a connected Claude can do in Halo. For now: show a card that changes nothing, to see how Claude treats it. */
+/** What a connected Claude can do in Halo: look things up, and show a card that changes nothing, to see how Claude treats it. */
 import { randomBytes } from 'node:crypto';
 import { Readable } from 'node:stream';
 import type { Request, Response } from 'express';
 import { createMcpHandler, McpServer, type CallToolResult } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
-import type { AuthDeps } from './auth.js';
+import type { CalendarDeps } from './calendar.js';
 import type { Connection } from './claude.js';
 import { CARD_PAGE } from './claudeCard.js';
+import { ABOUT_HALO, addLookups } from './claudeLookups.js';
 import { sha256 } from './db.js';
 import { HttpError } from './http.js';
 import { appUrl } from './url.js';
@@ -36,8 +37,9 @@ export function showsCards(body: unknown): boolean | undefined {
   return said && !!said.extensions?.[CARDS]?.mimeTypes?.includes(CARD_TYPE);
 }
 
-function haloFor(connection: Connection, { db, now }: AuthDeps): McpServer {
-  const server = new McpServer({ name: 'halo', title: 'Halo', version: '1.0.0' });
+function haloFor(connection: Connection, deps: CalendarDeps): McpServer {
+  const { db, now } = deps;
+  const server = new McpServer({ name: 'halo', title: 'Halo', version: '1.1.0' }, { instructions: ABOUT_HALO });
   const table = () => db().client.from('claude_cards');
 
   /** Problems that are safe to show go to Claude as text. Anything else is logged, and Claude only hears that it failed. */
@@ -59,6 +61,8 @@ function haloFor(connection: Connection, { db, now }: AuthDeps): McpServer {
     const state = row?.state ?? 'expired';
     return { content: [{ type: 'text', text: SAID[state] || 'Waiting for the person.' }], structuredContent: { state, said: SAID[state], ...(row?.card ?? { title: 'Halo', lines: [] }) } };
   };
+
+  addLookups(server, connection, deps, answering);
 
   server.registerTool('showTestCard', {
     title: 'Show a test card',
@@ -102,7 +106,7 @@ function haloFor(connection: Connection, { db, now }: AuthDeps): McpServer {
 }
 
 /** Passes one request from Express to the official library and back. */
-export async function answerClaude(req: Request, res: Response, connection: Connection, deps: AuthDeps): Promise<void> {
+export async function answerClaude(req: Request, res: Response, connection: Connection, deps: CalendarDeps): Promise<void> {
   const headers = new Headers();
   for (const name of ['accept', 'content-type', 'mcp-protocol-version', 'mcp-method', 'mcp-name']) { const v = req.headers[name]; if (typeof v === 'string') headers.set(name, v); }
   const post = req.method === 'POST';

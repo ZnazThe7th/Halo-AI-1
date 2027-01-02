@@ -152,7 +152,7 @@ export const claudeApi = {
   get: () => request<ClaudeConnection>('GET', '/claude'),
   /** `search` is the part of the address that Claude filled in. */
   check: (search: string) => request<{ ok: true }>('GET', `/claude/request${search}`),
-  answer: (asked: Record<string, string>, allow: boolean) => request<{ redirect: string }>('POST', '/claude/approve', { request: asked, allow }),
+  answer: (asked: Record<string, string>, allow: boolean) => request<{ redirect: string }>('POST', '/claude/approve', { request: asked, allow, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
   disconnect: () => request<{ success: boolean }>('DELETE', '/claude'),
 };
 

@@ -37,10 +37,9 @@ const Ask: React.FC<Props & { search: string }> = ({ search, email, onSignIn, on
   }
   return (
     <Dialog title="Connect Claude?" onClose={() => void answer(false)} keepOpen>
-      <p className="note mb-4">For now this is a test. Claude can only show a card that changes nothing.</p>
       <Part title="Claude will see" items={['Your calendar and client names', 'Your tasks, earnings and expenses']} />
       <Part title="Claude won’t see" items={['Phone numbers, emails and notes', 'What other people in your team do']} />
-      <p className="text-dim mb-4">It can prepare changes, and you confirm each one.</p>
+      <p className="text-dim mb-4">For now Claude can only look things up. It can’t change anything in Halo.</p>
       <p className="note mb-4">What it looks up stays in your Claude chats. Claude’s privacy settings decide if they’re used for training.</p>
       {email && <p className="note mb-4 break-words">You’re signed in as {email}.</p>}
       {error && <p role="alert" className="text-danger mb-4">{error}</p>}

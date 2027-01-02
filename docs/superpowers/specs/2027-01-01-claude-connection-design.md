@@ -1,6 +1,6 @@
 # Connect Claude
 
-Step 5 of the list. Ways chosen on 2027-01-01: Claude first and ChatGPT later, and changes are confirmed in Claude. **Approved on 2027-01-01.** The connection and the test card are built on the working branch. Nothing is live.
+Step 5 of the list. Ways chosen on 2027-01-01: Claude first and ChatGPT later, and changes are confirmed in Claude. **Approved on 2027-01-01.** The connection and the test card are live since 2027-01-02, without a link in Halo. The five lookups are built on the working branch.
 
 ## Why
 
@@ -62,7 +62,7 @@ After *Confirm*, the card says what was saved. Halo, if it is open somewhere, pi
 
 Names, dates, times, services, task names and amounts, and only what a question needs. Never phone numbers, emails or notes. Whatever the person types in Claude goes to Claude, as always.
 
-With *Hide client names from the AI* on, Claude gets "Client 1" from Halo, and its answers say that too. A client keeps the same number for as long as Claude is connected. The card still shows the real name, if the first try (below) shows that this stays out of the AI's sight. If it doesn't, the card shows the number as well.
+With *Hide client names from the AI* on, Claude gets a code such as "Client K7QM2PX" from Halo, and its answers say that too. A client keeps the same code for as long as Claude is connected. It is worked out from the connection each time, because a plain number would move to someone else when a client is added or removed, and keeping a list would mean storing one more copy of names. The card still shows the real name, if the first try (below) shows that this stays out of the AI's sight. If it doesn't, the card shows the number as well.
 
 What was looked up stays in the person's Claude chat. Disconnecting stops new access but doesn't delete it there. Halo says this on the page where they connect.
 
@@ -109,8 +109,8 @@ So the first thing built is the whole connection with one harmless test card tha
 ## Order
 
 1. Connection, sign-in page and test card. **Needs the owner's yes for the new tables and for going live without a link.**
-2. The owner's four requests.
-3. The 13 actions, the real card and Settings, on the branch.
+2. The five lookups, on the branch, and live with the owner's yes. Moved forward on 2027-01-02, because the owner asked Claude about their calendar. They are the same whether the AI can press the button or not.
+3. The owner's four requests, to settle the button. After that the 8 changes, the real card and Settings, on the branch.
 4. Live, with the owner's yes.
 
 ## Not in this step

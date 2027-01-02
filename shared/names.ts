@@ -18,16 +18,20 @@ function partsOf(name: string): string[] {
 }
 
 export class NameCodes {
-  private names: string[] = [];
-  private whole = new Map<string, number>();
-  private parts = new Map<string, Set<number>>();
+  private names = new Map<string, string>();
+  private whole = new Map<string, string>();
+  private parts = new Map<string, Set<string>>();
   private finder: RegExp | null = null;
 
-  /** Adds names. Ones already known keep their code for the whole conversation. */
+  /** Without `codeOf`, people are numbered in the order they come up. */
+  constructor(private codeOf: (name: string, place: number) => string = (_name, place) => `${place}`) {}
+
+  /** Adds names. Ones already known keep their code. */
   learn(names: string[]): void {
     for (const name of names) {
       if (!key(name) || this.whole.has(key(name))) continue;
-      const code = this.names.push(name.trim());
+      const code = this.codeOf(key(name), this.names.size + 1);
+      this.names.set(code, name.trim());
       this.whole.set(key(name), code);
       for (const part of partsOf(name)) this.parts.set(part, (this.parts.get(part) ?? new Set()).add(code));
       this.finder = null;
@@ -35,7 +39,7 @@ export class NameCodes {
   }
 
   hide(text: string): string {
-    if (!this.names.length) return text;
+    if (!this.names.size) return text;
     this.finder ??= new RegExp(`(?<![\\p{L}\\p{N}])(?:${[...new Set([...this.whole.keys(), ...this.parts.keys()])].sort((a, b) => b.length - a.length).map((n) => n.replace(SPECIAL, '\\$&')).join('|')})(?![\\p{L}\\p{N}])`, 'giu');
     return text.replace(this.finder, (found) => {
       if (ASKED.has(key(found)) || (found === key(found) && ALSO_A_WORD.has(found))) return found;
@@ -47,7 +51,7 @@ export class NameCodes {
   }
 
   show(text: string): string {
-    return text.replace(/\bclient (\d+)\b/gi, (found, code) => this.names[Number(code) - 1] ?? found);
+    return text.replace(/\bclient ([a-z\d]+)\b/gi, (found, code: string) => this.names.get(code.toUpperCase()) ?? found);
   }
 
   hideAll<T>(value: T): T { return everyText(value, (t) => this.hide(t)); }

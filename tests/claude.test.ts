@@ -1,12 +1,10 @@
 /** Connecting Claude through the real API. The official client library plays Claude. */
-import { createHash, randomBytes } from 'node:crypto';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
-import { EXTENSION_ID, RESOURCE_MIME_TYPE } from '@modelcontextprotocol/ext-apps/server';
+import { RESOURCE_MIME_TYPE } from '@modelcontextprotocol/ext-apps/server';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
+import { CALLBACK, CARDS, CLAUDE, claudeAt } from './support/claude';
 import { startHalo, type Halo } from './support/halo';
 
-const CALLBACK = 'https://claude.ai/api/mcp/auth_callback';
-const CLAUDE = 'https://claude.ai/oauth/mcp-client-metadata';
 const NOW = '2027-01-04T12:00:00Z';
 const MINUTE = 60_000;
 let halo: Halo;
@@ -15,40 +13,8 @@ beforeEach(() => halo.setNow(NOW));
 afterAll(() => halo.close());
 
 const later = (minutes: number) => halo.setNow(new Date(Date.parse(NOW) + minutes * MINUTE).toISOString());
-const CARDS = { extensions: { [EXTENSION_ID]: { mimeTypes: [RESOURCE_MIME_TYPE] } } };
+const { asking, approve, connect, token, renew, raw, works, claude, signedIn } = claudeAt(() => halo);
 
-/** What Claude puts in the address it opens. */
-function asking(over: Record<string, string> = {}) {
-  const verifier = randomBytes(32).toString('base64url');
-  return { verifier, request: {
-    response_type: 'code', client_id: CLAUDE, redirect_uri: CALLBACK, state: 'abc 123', code_challenge_method: 'S256',
-    code_challenge: createHash('sha256').update(verifier).digest('base64url'), scope: 'halo', resource: `${halo.url}/mcp`, ...over,
-  } };
-}
-const approve = (cookie: string | undefined, request: object, allow = true) => halo.call('POST', '/api/claude/approve', { cookie, body: { request, allow } });
-async function token(form: Record<string, string>) {
-  const res = await fetch(`${halo.url}/api/claude/token`, { method: 'POST', body: new URLSearchParams(form) });
-  return { status: res.status, body: await res.json() as any };
-}
-async function connect(who?: { email: string; cookie: string }) {
-  const owner = who ?? await halo.signup();
-  const { verifier, request } = asking();
-  const { body } = await approve(owner.cookie, request);
-  const code = new URL(body.redirect).searchParams.get('code')!;
-  const redeem = (over: Record<string, string> = {}) => token({ grant_type: 'authorization_code', client_id: CLAUDE, redirect_uri: CALLBACK, code, code_verifier: verifier, resource: `${halo.url}/mcp`, ...over });
-  return { owner, code, redeem };
-}
-const renew = (refresh_token: string, over: Record<string, string> = {}) => token({ grant_type: 'refresh_token', client_id: CLAUDE, refresh_token, ...over });
-const raw = (key: string | null, body: object = { jsonrpc: '2.0', id: 1, method: 'tools/list' }) => fetch(`${halo.url}/mcp`, {
-  method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...(key ? { authorization: `Bearer ${key}` } : {}) }, body: JSON.stringify(body),
-});
-const works = async (key: string) => (await raw(key)).status;
-async function claude(key: string, capabilities: object = CARDS) {
-  const client = new Client({ name: 'claude', version: '1' }, { capabilities });
-  await client.connect(new StreamableHTTPClientTransport(new URL(`${halo.url}/mcp`), { requestInit: { headers: { authorization: `Bearer ${key}` } } }));
-  return client;
-}
-const signedIn = async (who?: { email: string; cookie: string }) => { const c = await connect(who); const { body } = await c.redeem(); return { ...c, key: body.access_token as string, refresh: body.refresh_token as string }; };
 const showCard = async (key: string) => { const r: any = await (await claude(key)).callTool({ name: 'showTestCard', arguments: {} }); return { card: r.structuredContent.card as string, key: r._meta['halo/key'] as string, r }; };
 const press = async (key: string, name: string, args: Record<string, unknown>): Promise<any> => (await claude(key)).callTool({ name, arguments: args });
 
@@ -229,13 +195,15 @@ test('a copy of the database holds no key that works', async () => {
 
 // ---- The test card ----
 
-test('Claude sees one harmless action, and the button’s action is marked as not for the AI', async () => {
+const LOOKUPS = ['getSchedule', 'findFreeTimes', 'findClients', 'getWork', 'getMoney'];
+test('Claude sees only lookups and the test card, and the button’s action is marked as not for the AI', async () => {
   const { key } = await signedIn();
   const { tools } = await (await claude(key)).listTools();
   const forAi = tools.filter((t: any) => t._meta?.ui?.visibility?.join() !== 'app');
-  expect(forAi.map((t) => t.name)).toEqual(['showTestCard']);
-  expect(tools.map((t) => t.name).sort()).toEqual(['openCard', 'settleCard', 'showTestCard']);
-  const uri = (forAi[0] as any)._meta.ui.resourceUri;
+  expect(forAi.map((t) => t.name).sort()).toEqual([...LOOKUPS, 'showTestCard'].sort());
+  expect(forAi.every((t) => t.annotations?.readOnlyHint)).toBe(true);
+  expect(tools.filter((t) => !forAi.includes(t)).map((t) => t.name).sort()).toEqual(['openCard', 'settleCard']);
+  const uri = (forAi.find((t) => t.name === 'showTestCard') as any)._meta.ui.resourceUri;
   const { contents } = await (await claude(key)).readResource({ uri });
   expect(contents[0]).toMatchObject({ uri, mimeType: RESOURCE_MIME_TYPE });
   expect((contents[0] as any).text).toMatch(/^<!doctype html>/i);

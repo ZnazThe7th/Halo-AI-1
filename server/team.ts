@@ -35,28 +35,15 @@ function tasksFrom(value: unknown): TaskType[] {
   return tasks;
 }
 
-export function teamRoutes(app: Express, deps: AuthDeps): void {
-  const { db, now, sendMail } = deps;
-  const table = (name: 'teams' | 'team_members' | 'team_invites') => db().client.from(name);
-
+/** Reads teams, and how one looks to a person in it. */
+export function teamReader({ db }: Pick<AuthDeps, 'db'>) {
   const teamById = (id: string) => db().one<TeamRow>('teams', 'id,name,owner_email,rates,revision', { id });
   const teamOf = async (email: string): Promise<TeamRow | null> => {
     const member = await db().one<{ team_id: string }>('team_members', 'team_id', { user_email: email, active: true });
     return member && teamById(member.team_id);
   };
-  const myTeam = async (req: Request) => {
-    const email = await currentEmail(req, deps);
-    const team = await teamOf(email);
-    if (!team) throw new HttpError(404, NO_TEAM);
-    return { email, team };
-  };
-  const ownTeam = async (req: Request) => {
-    const mine = await myTeam(req);
-    if (mine.team.owner_email !== mine.email) throw new HttpError(403, 'Only the owner of the team can do that.');
-    return mine;
-  };
   const members = async (teamId: string): Promise<MemberRow[]> => {
-    const { data, error } = await table('team_members').select('user_email,active,kept').eq('team_id', teamId);
+    const { data, error } = await db().client.from('team_members').select('user_email,active,kept').eq('team_id', teamId);
     if (error) throw error;
     return data;
   };
@@ -68,6 +55,26 @@ export function teamRoutes(app: Express, deps: AuthDeps): void {
     id: team.id, name: team.name, role: team.owner_email === email ? 'owner' : 'member', owner: await nameOf(team.owner_email),
     people: (await members(team.id)).filter((m) => m.active).length, rates: team.rates,
   });
+  const mine = async (email: string): Promise<MyTeam | null> => { const team = await teamOf(email); return team && describe(team, email); };
+  return { teamById, teamOf, members, nameOf, describe, mine };
+}
+
+export function teamRoutes(app: Express, deps: AuthDeps): void {
+  const { db, now, sendMail } = deps;
+  const table = (name: 'teams' | 'team_members' | 'team_invites') => db().client.from(name);
+
+  const { teamById, teamOf, members, nameOf, describe, mine } = teamReader(deps);
+  const myTeam = async (req: Request) => {
+    const email = await currentEmail(req, deps);
+    const team = await teamOf(email);
+    if (!team) throw new HttpError(404, NO_TEAM);
+    return { email, team };
+  };
+  const ownTeam = async (req: Request) => {
+    const mine = await myTeam(req);
+    if (mine.team.owner_email !== mine.email) throw new HttpError(403, 'Only the owner of the team can do that.');
+    return mine;
+  };
   const alreadyIn = (team: TeamRow) => new HttpError(409, `You're already in ${team.name}. Leave it first to join another team.`);
 
   /** Reads one person's account and keeps only what they marked for this team. */
@@ -93,8 +100,7 @@ export function teamRoutes(app: Express, deps: AuthDeps): void {
 
   app.get('/api/team', route(async (req, res) => {
     const email = await currentEmail(req, deps);
-    const team = await teamOf(email);
-    res.json({ team: team && await describe(team, email) });
+    res.json({ team: await mine(email) });
   }));
 
   app.post('/api/team', route(async (req, res) => {
