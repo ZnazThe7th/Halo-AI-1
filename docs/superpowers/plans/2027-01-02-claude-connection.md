@@ -10,7 +10,7 @@
 - [x] **Sign-in and keys.** `tests/claude.test.ts`, with the official client as Claude, and attempts to get in.
 - [x] **Card.** `tests/claude-card.test.ts`, in a real browser with the official library as Claude's app.
 - [x] **Page at /connect.** `tests/claude-screen.test.ts`. No link to it in Halo yet.
-- [ ] **Live, with the owner's yes:** first the tables, then the code.
+- [x] **Live, with the owner's yes:** first the tables, then the code. Gone through on the live site with a stand-in for Claude, on 2027-01-02.
 
 ## The owner's four requests
 
