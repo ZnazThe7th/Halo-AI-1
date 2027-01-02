@@ -1,6 +1,9 @@
 {
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api" },
+    { "source": "/mcp", "destination": "/api" },
+    { "source": "/.well-known/oauth-(.*)", "destination": "/api" },
+    { "source": "/connect", "destination": "/index.html" },
     { "source": "/book/:slug", "destination": "/index.html" },
     { "source": "/rate/:token", "destination": "/index.html" },
     { "source": "/join/:token", "destination": "/index.html" }

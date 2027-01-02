@@ -1,6 +1,6 @@
 # Connect Claude
 
-Step 5 of the list. Ways chosen on 2027-01-01: Claude first and ChatGPT later, and changes are confirmed in Claude. **Waiting for approval.** Nothing is built.
+Step 5 of the list. Ways chosen on 2027-01-01: Claude first and ChatGPT later, and changes are confirmed in Claude. **Approved on 2027-01-01.** The connection and the test card are built on the working branch. Nothing is live.
 
 ## Why
 
@@ -92,7 +92,9 @@ So the first thing built is the whole connection with one harmless test card tha
 - The address is `https://halo-assistant.app/mcp`. Sign-in follows the published standard for these connections (OAuth 2.1 with PKCE). Claude's key lasts one hour and is renewed with a key that changes every time. Reusing an old one ends the connection.
 - A connection unused for 90 days ends. Resetting the Halo password ends it at once.
 - At most 180 requests an hour for each person, like the assistant.
-- The official library for this standard is used, not a home-made one.
+- The official library answers Claude. The small script inside the card is Halo's own, because the library's version is 260 KB for each card. It is tested against the official library playing Claude's side.
+- The card's button also needs a code that Halo puts only in the hidden part of its answer. That is a second lock, in case an AI ever finds the button's action.
+- One connection for each person. Connecting again replaces the one from before.
 - Times follow the time zone saved in Halo, because Claude doesn't pass on where the person is.
 - The code that saves a confirmed change moves from the screen to a shared place, so Halo and Claude save in exactly the same way.
 - Halo pays nothing for this. The person uses their own Claude plan.

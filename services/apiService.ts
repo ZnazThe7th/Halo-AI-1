@@ -145,6 +145,17 @@ export const teamApi = {
   close: () => request<{ success: boolean }>('DELETE', '/team'),
 } satisfies TeamSource & Record<string, unknown>;
 
+// ---- Claude ----
+
+export interface ClaudeConnection { address: string; connected: { since: string; lastUsed: string } | null }
+export const claudeApi = {
+  get: () => request<ClaudeConnection>('GET', '/claude'),
+  /** `search` is the part of the address that Claude filled in. */
+  check: (search: string) => request<{ ok: true }>('GET', `/claude/request${search}`),
+  answer: (asked: Record<string, string>, allow: boolean) => request<{ redirect: string }>('POST', '/claude/approve', { request: asked, allow }),
+  disconnect: () => request<{ success: boolean }>('DELETE', '/claude'),
+};
+
 // ---- Calendar links ----
 
 type CalendarReply = Promise<ApiResponse<CalendarLinks>>;

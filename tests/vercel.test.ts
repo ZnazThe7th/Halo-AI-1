@@ -13,3 +13,7 @@ test('customer links open the app', () => {
   expect(destination('/join/abc123')).toBe('/index.html');
 });
 test('API calls still reach the API', () => { expect(destination('/api/public/book/x')).toBe('/api'); });
+test('Claude reaches the API, and the person who connects it reaches the app', () => {
+  for (const path of ['/mcp', '/.well-known/oauth-authorization-server', '/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp']) expect(destination(path)).toBe('/api');
+  expect(destination('/connect')).toBe('/index.html');
+});

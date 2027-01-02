@@ -27,12 +27,12 @@ const ROLES = `
   ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON FUNCTIONS TO anon, authenticated, service_role;`;
 
 export function databaseSetupSql(): string {
-  return [ROLES, read('schema.sql'), LEGACY_OPEN_POLICIES, read('migrations/001_core_journey.sql'), ...Array(2).fill(read('migrations/002_task_clock.sql')), ...Array(2).fill(read('migrations/003_shared_team.sql')), ...Array(2).fill(read('migrations/004_calendar_links.sql'))].join('\n');
+  return [ROLES, read('schema.sql'), LEGACY_OPEN_POLICIES, read('migrations/001_core_journey.sql'), ...Array(2).fill(read('migrations/002_task_clock.sql')), ...Array(2).fill(read('migrations/003_shared_team.sql')), ...Array(2).fill(read('migrations/004_calendar_links.sql')), ...Array(2).fill(read('migrations/005_claude_connection.sql'))].join('\n');
 }
 
 const ident = (s: string) => `"${s.replace(/"/g, '""')}"`;
 const jsonb = (v: unknown) => (v !== null && typeof v === 'object' ? JSON.stringify(v) : v);
-const OPS: Record<string, string> = { eq: '=', lt: '<', gt: '>', lte: '<=', gte: '>=' };
+const OPS: Record<string, string> = { eq: '=', neq: '<>', lt: '<', gt: '>', lte: '<=', gte: '>=' };
 
 export interface TestSupabase { url: string; serviceKey: string; anonKey: string; close(): Promise<void> }
 

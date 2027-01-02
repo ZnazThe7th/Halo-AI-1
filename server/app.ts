@@ -5,6 +5,7 @@ import { hasLists, type AccountData } from '../shared/merge.js';
 import { aiFromEnv, aiRoutes, type Complete } from './ai.js';
 import { authRoutes, currentEmail } from './auth.js';
 import { calendarRoutes } from './calendar.js';
+import { claudeRoutes } from './claude.js';
 import { copyRoutes, keepDailyCopy } from './copies.js';
 import { Db } from './db.js';
 import { mailerFromEnv, type SendMail } from './email.js';
@@ -36,6 +37,7 @@ export function createApp(options: Options = {}): express.Express {
 
   authRoutes(app, deps);
   calendarRoutes(app, deps);
+  claudeRoutes(app, deps);
   publicRoutes(app, deps);
   copyRoutes(app, deps);
   teamRoutes(app, deps);

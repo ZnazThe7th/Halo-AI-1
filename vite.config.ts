@@ -6,7 +6,7 @@ export default defineConfig({
   server: {
     port: 3000,
     host: '0.0.0.0',
-    proxy: { '/api': 'http://localhost:3001' }, // npm run dev:api
+    proxy: { '/api': 'http://localhost:3001', '/mcp': 'http://localhost:3001', '/.well-known/oauth': 'http://localhost:3001' }, // npm run dev:api
   },
   plugins: [react()],
 });

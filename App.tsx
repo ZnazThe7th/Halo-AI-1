@@ -10,6 +10,7 @@ import ClientList from './components/ClientList';
 import MyBusinessView from './components/MyBusinessView';
 import TeamView from './components/TeamView';
 import Invitation from './components/Invitation';
+import ConnectClaude from './components/ConnectClaude';
 import LoginView from './components/LoginView';
 import OnboardingTutorial from './components/OnboardingTutorial';
 import Assistant from './components/Assistant';
@@ -49,6 +50,8 @@ const SCREENS = [
 const TEAM_SCREEN = { view: ViewState.TEAM, name: 'Team', icon: Handshake };
 /** An invitation to a team opens the owner's app at /join/:token. */
 const invitedBy = () => window.location.pathname.match(/^\/join\/([^/]+)/)?.[1] ?? null;
+/** Claude sends people to /connect with its request. */
+const claudeAsks = () => (window.location.pathname === '/connect' ? window.location.search : null);
 
 const App: React.FC = () => {
   // Use auth context instead of local state to prevent auth loops
@@ -77,6 +80,7 @@ const App: React.FC = () => {
   const [bookingSlug, setBookingSlug] = useState<string | null>(null);
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [invitation, setInvitation] = useState(invitedBy);
+  const [connecting, setConnecting] = useState(claudeAsks);
 
   // The shared team
   const own = useTeam(email, (name) => setNotice({ text: `You're no longer in ${name}. Your entries are still in your account.` }));
@@ -92,6 +96,7 @@ const App: React.FC = () => {
   }), [sync]);
   const teamSource = useMemo(() => (isDemoMode ? demoTeam({ timeEntries, expenses }) : savedFirst), [isDemoMode, isDemoMode && timeEntries, isDemoMode && expenses, savedFirst]);
   const openTeam = () => { navigateTo(ViewState.TEAM); window.scrollTo(0, 0); };
+  const closeConnecting = () => { setConnecting(null); window.history.replaceState(null, '', '/'); };
   const closeInvitation = () => { setInvitation(null); window.history.replaceState(null, '', '/'); };
   const joined = (next: MyTeam, text?: string) => { own.adopt(next); openTeam(); if (text) setNotice({ text }); };
 
@@ -176,7 +181,7 @@ const App: React.FC = () => {
   const handleSignup = (ownerName: string, name: string, address: string) => {
     newProfile.current = { ownerName, name };
     handleLogin(address);
-    setShowOnboarding(!invitation);
+    setShowOnboarding(!invitation && connecting === null);
   };
 
   const handleLogout = async () => {
@@ -652,6 +657,8 @@ const App: React.FC = () => {
       />
 
       {invitation && !showLoginModal && <Invitation token={invitation} email={email} onSignIn={() => setShowLoginModal(true)} onClose={closeInvitation} onJoined={(f) => { closeInvitation(); joined(f, `You joined ${f.name}.`); }} />}
+
+      {connecting !== null && !showLoginModal && <ConnectClaude search={connecting} email={email} onSignIn={() => setShowLoginModal(true)} onClose={closeConnecting} />}
 
       {/* Login Modal */}
       {showLoginModal && (

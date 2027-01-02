@@ -124,8 +124,10 @@ export function authRoutes(app: Express, deps: AuthDeps): void {
     if (!used.data.length) throw new HttpError(400, BAD_CODE);
     const changed = await client.from('user_data').update({ password_hash: await bcrypt.hash(password, 10) }).eq('email', email);
     if (changed.error) throw changed.error;
-    const ended = await client.from('sessions').delete().eq('user_email', email);
-    if (ended.error) throw ended.error;
+    for (const open of ['sessions', 'claude_connections']) {
+      const ended = await client.from(open).delete().eq('user_email', email);
+      if (ended.error) throw ended.error;
+    }
     res.json({ success: true });
   }));
 
